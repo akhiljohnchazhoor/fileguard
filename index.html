@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FileGuard checks files for changes using SHA-256 hashes, entirely on your device.">
+  <title>FileGuard — Local File Integrity Checker</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">FG</span>
+        <div class="brand-copy">
+          <h1 class="brand-name">FileGuard</h1>
+          <p class="brand-tagline">Local file integrity checker</p>
+        </div>
+      </div>
+    </div>
+
+    <nav class="view-nav" aria-label="Views">
+      <div class="container">
+        <ul class="view-nav-list" role="list">
+          <li>
+            <a class="view-nav-link is-active" href="#create-snapshot" data-view-link="create-snapshot" aria-current="page">Create Snapshot</a>
+          </li>
+          <li>
+            <a class="view-nav-link" href="#verify-files" data-view-link="verify-files">Verify Files</a>
+          </li>
+          <li>
+            <a class="view-nav-link" href="#saved-snapshots" data-view-link="saved-snapshots">Saved Snapshots</a>
+          </li>
+          <li>
+            <a class="view-nav-link" href="#text-diff" data-view-link="text-diff">Text File Diff</a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container app-main" tabindex="-1">
+    <section class="view is-active" id="create-snapshot" data-view-panel aria-labelledby="create-snapshot-title">
+      <header class="view-header">
+        <p class="eyebrow">Create</p>
+        <h2 id="create-snapshot-title" tabindex="-1">Create Snapshot</h2>
+        <p class="view-lede">Record a fingerprint of the files you want to watch. FileGuard hashes each file locally so you can compare it against this baseline later.</p>
+      </header>
+
+      <div class="panel-grid">
+        <section class="panel" aria-labelledby="create-details-title">
+          <h3 id="create-details-title">Snapshot details</h3>
+          <div class="field">
+            <label for="snapshot-name">Snapshot name</label>
+            <input id="snapshot-name" name="snapshot-name" type="text" placeholder="e.g. Project baseline" disabled>
+            <p class="field-hint">Pick a name you will recognise in Saved Snapshots.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="create-files-title">
+          <h3 id="create-files-title">Files</h3>
+          <div class="dropzone">
+            <p class="dropzone-title">Drop files or a folder here</p>
+            <p class="dropzone-hint">SHA-256 is calculated in your browser. Nothing is uploaded.</p>
+          </div>
+          <p class="field-hint">Folder uploads drop the root folder name so paths stay comparable.</p>
+        </section>
+      </div>
+
+      <div class="action-bar">
+        <button class="button button-primary" type="button" disabled>Create snapshot</button>
+      </div>
+    </section>
+
+    <section class="view" id="verify-files" data-view-panel aria-labelledby="verify-files-title" hidden>
+      <header class="view-header">
+        <p class="eyebrow">Verify</p>
+        <h2 id="verify-files-title" tabindex="-1">Verify Files</h2>
+        <p class="view-lede">Compare a set of files with a saved snapshot to see what changed, what disappeared, and what is new.</p>
+      </header>
+
+      <div class="panel-grid">
+        <section class="panel" aria-labelledby="verify-baseline-title">
+          <h3 id="verify-baseline-title">Baseline snapshot</h3>
+          <div class="field">
+            <label for="verify-snapshot">Snapshot</label>
+            <select id="verify-snapshot" name="verify-snapshot" disabled>
+              <option>No snapshots saved yet</option>
+            </select>
+            <p class="field-hint">You can also import a snapshot from Saved Snapshots.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="verify-upload-title">
+          <h3 id="verify-upload-title">Files to check</h3>
+          <div class="dropzone">
+            <p class="dropzone-title">Drop the files to compare</p>
+            <p class="dropzone-hint">Use the same folder layout as the snapshot for the clearest results.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="action-bar">
+        <button class="button button-primary" type="button" disabled>Verify files</button>
+      </div>
+
+      <section class="panel" aria-labelledby="verify-results-title">
+        <h3 id="verify-results-title">Results</h3>
+        <div class="placeholder-box">
+          <p>Verification results will appear here.</p>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" id="saved-snapshots" data-view-panel aria-labelledby="saved-snapshots-title" hidden>
+      <header class="view-header">
+        <p class="eyebrow">Library</p>
+        <h2 id="saved-snapshots-title" tabindex="-1">Saved Snapshots</h2>
+        <p class="view-lede">Browse, import, and export the snapshots stored in this browser.</p>
+      </header>
+
+      <div class="panel toolbar">
+        <div class="field">
+          <label for="snapshot-search">Search</label>
+          <input id="snapshot-search" name="snapshot-search" type="search" placeholder="Filter by name" disabled>
+        </div>
+        <div class="toolbar-actions">
+          <button class="button" type="button" disabled><span aria-hidden="true">↓</span> Import</button>
+          <button class="button" type="button" disabled><span aria-hidden="true">↑</span> Export</button>
+        </div>
+      </div>
+
+      <section class="panel empty-state" aria-labelledby="saved-list-title">
+        <h3 id="saved-list-title">Your snapshots</h3>
+        <p>No snapshots yet. Create one to get started, or import a FileGuard JSON file.</p>
+      </section>
+    </section>
+
+    <section class="view" id="text-diff" data-view-panel aria-labelledby="text-diff-title" hidden>
+      <header class="view-header">
+        <p class="eyebrow">Compare</p>
+        <h2 id="text-diff-title" tabindex="-1">Text File Diff</h2>
+        <p class="view-lede">Compare two text files line by line without sending either file anywhere.</p>
+      </header>
+
+      <div class="diff-layout">
+        <section class="panel" aria-labelledby="diff-original-title">
+          <h3 id="diff-original-title">Original file</h3>
+          <div class="dropzone dropzone-compact">
+            <p class="dropzone-title">Drop the first text file</p>
+            <p class="dropzone-hint">Plain text, up to 5,000 lines.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="diff-revised-title">
+          <h3 id="diff-revised-title">Revised file</h3>
+          <div class="dropzone dropzone-compact">
+            <p class="dropzone-title">Drop the second text file</p>
+            <p class="dropzone-hint">Plain text, up to 5,000 lines.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="action-bar">
+        <button class="button button-primary" type="button" disabled>Compare files</button>
+      </div>
+
+      <section class="panel" aria-labelledby="diff-output-title">
+        <h3 id="diff-output-title">Diff output</h3>
+        <div class="diff-placeholder">
+          <p>Line additions and removals will appear here.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container">
+      <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
+      <p>Early build: navigation and layout only.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
