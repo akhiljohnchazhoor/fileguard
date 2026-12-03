@@ -2,8 +2,8 @@
  * FileGuard — application UI.
  *
  * Handles view navigation, snapshot creation (file selection, sequential
- * hashing and saving) and the saved snapshot list. Verification, import/
- * export and text diffing are not implemented yet.
+ * hashing and saving), snapshot verification and the saved snapshot list.
+ * Import/export and text diffing are not implemented yet.
  */
 
 import { hashFile } from './hasher.js';
@@ -13,6 +13,7 @@ import {
   deleteSnapshot,
   loadSnapshots,
 } from './storage.js';
+import { verifySnapshot } from './verifier.js';
 
 const DEFAULT_VIEW = 'create-snapshot';
 const LARGE_FILE_BYTES = 500 * 1024 * 1024;
@@ -30,6 +31,15 @@ const LARGE_FILE_BYTES = 500 * 1024 * 1024;
  * @typedef {Object} PickedFile
  * @property {File} file
  * @property {string} path
+ */
+
+/**
+ * @typedef {Object} VerifyFile
+ * @property {File} file
+ * @property {string} path
+ * @property {string | null} sha256
+ * @property {'queued' | 'hashing' | 'done' | 'error'} status
+ * @property {string | null} error
  */
 
 /* Navigation */
@@ -67,10 +77,53 @@ const savedEmpty = document.getElementById('saved-empty');
 const savedStatus = document.getElementById('saved-status');
 const snapshotList = document.getElementById('snapshot-list');
 
+/* Verify Files view */
+const verifySnapshotSelect = /** @type {HTMLSelectElement} */ (
+  document.getElementById('verify-snapshot')
+);
+const verifySnapshotHint = document.getElementById('verify-snapshot-hint');
+const verifyDropzone = document.getElementById('verify-dropzone');
+const verifyFileInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('verify-file-input')
+);
+const verifyFolderInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('verify-folder-input')
+);
+const verifyChooseFilesButton = document.getElementById('verify-choose-files');
+const verifyChooseFolderButton = document.getElementById('verify-choose-folder');
+const verifyClearButton = document.getElementById('verify-clear-files');
+const verifyFileSummary = document.getElementById('verify-file-summary');
+const verifyFilesEmpty = document.getElementById('verify-files-empty');
+const verifyStatus = document.getElementById('verify-status');
+const verifyProgress = document.getElementById('verify-progress');
+const verifyProgressBar = /** @type {HTMLProgressElement} */ (
+  document.getElementById('verify-progress-bar')
+);
+const verifyProgressLabel = document.getElementById('verify-progress-label');
+const verifyProgressCount = document.getElementById('verify-progress-count');
+const verifyButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('verify-button')
+);
+const verifyHint = document.getElementById('verify-hint');
+const verifyPlaceholder = document.getElementById('verify-placeholder');
+const verifyResults = document.getElementById('verify-results');
+const verifyResultsTitle = document.getElementById('verify-results-title');
+const verifyResultsMeta = document.getElementById('verify-results-meta');
+const verifyResultsBody = document.getElementById('verify-results-body');
+const summaryUnchanged = document.getElementById('summary-unchanged');
+const summaryModified = document.getElementById('summary-modified');
+const summaryMissing = document.getElementById('summary-missing');
+const summaryAdded = document.getElementById('summary-added');
+
 /** @type {SelectedFile[]} */
 let selectedFiles = [];
 let isHashing = false;
 let dragDepth = 0;
+
+/** @type {Map<string, VerifyFile>} */
+const verifyFiles = new Map();
+let isVerifyHashing = false;
+let verifyDragDepth = 0;
 
 const savedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -132,6 +185,10 @@ function showView(viewId, { focusHeading = false } = {}) {
 
     if (viewId === 'saved-snapshots') {
       renderSavedSnapshots();
+    }
+
+    if (viewId === 'verify-files') {
+      renderVerifySnapshotOptions();
     }
   }
 
@@ -882,6 +939,554 @@ function renderSavedSnapshots() {
   snapshotList.append(fragment);
 }
 
+/* Verify Files */
+
+const VERIFY_STATUS_ORDER = ['unchanged', 'modified', 'missing', 'added'];
+const VERIFY_STATUS_LABELS = {
+  unchanged: 'Unchanged',
+  modified: 'Modified',
+  missing: 'Missing',
+  added: 'Added',
+};
+
+/**
+ * Populate the snapshot picker, preserving the current selection when it
+ * still exists.
+ *
+ * @returns {void}
+ */
+function renderVerifySnapshotOptions() {
+  const previous = verifySnapshotSelect.value;
+  let snapshots;
+
+  try {
+    snapshots = loadSnapshots();
+  } catch (error) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'Snapshots could not be loaded';
+    verifySnapshotSelect.replaceChildren(option);
+    verifySnapshotSelect.disabled = true;
+    verifySnapshotHint.textContent = 'Saved snapshots could not be loaded.';
+    invalidateVerification();
+    setStatus(
+      verifyStatus,
+      error instanceof Error ? error.message : 'Could not load saved snapshots.',
+      'error',
+    );
+    updateVerifyControls();
+    return;
+  }
+
+  const sorted = [...snapshots].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  );
+  const optionFragment = document.createDocumentFragment();
+  const placeholder = document.createElement('option');
+
+  placeholder.value = '';
+  placeholder.textContent = sorted.length === 0
+    ? 'No saved snapshots yet'
+    : 'Select a snapshot…';
+  optionFragment.append(placeholder);
+
+  for (const snapshot of sorted) {
+    const option = document.createElement('option');
+
+    option.value = snapshot.id;
+    option.textContent = `${snapshot.name} — ${formatFileCount(snapshot.files.length)} · ${formatSavedDate(snapshot.createdAt)}`;
+    optionFragment.append(option);
+  }
+
+  const selectionStillExists = sorted.some((snapshot) => snapshot.id === previous);
+
+  verifySnapshotSelect.replaceChildren(optionFragment);
+  verifySnapshotSelect.disabled = sorted.length === 0;
+  verifySnapshotSelect.value = selectionStillExists ? previous : '';
+
+  if (!selectionStillExists && previous !== '') {
+    invalidateVerification();
+    setStatus(verifyStatus, '');
+  }
+
+  verifySnapshotHint.textContent = sorted.length === 0
+    ? 'Create a snapshot first, then come back to verify files.'
+    : 'Choose the snapshot you want to compare against.';
+
+  if (verifyStatus.dataset.tone === 'error') {
+    setStatus(verifyStatus, '');
+  }
+
+  updateVerifyControls();
+}
+
+/**
+ * Hide stale results after the snapshot or selected files change.
+ *
+ * @returns {void}
+ */
+function invalidateVerification() {
+  verifyResults.hidden = true;
+  verifyPlaceholder.hidden = false;
+  verifyResultsMeta.textContent = '';
+  verifyResultsBody.replaceChildren();
+  summaryUnchanged.textContent = '0';
+  summaryModified.textContent = '0';
+  summaryMissing.textContent = '0';
+  summaryAdded.textContent = '0';
+}
+
+/**
+ * Add files to the verification selection and hash them one at a time.
+ *
+ * @param {PickedFile[]} entries
+ * @returns {void}
+ */
+function addVerifyEntries(entries) {
+  if (isVerifyHashing) {
+    setStatus(verifyStatus, 'Wait for hashing to finish before adding more files.', 'warning');
+    return;
+  }
+
+  if (entries.length === 0) {
+    setStatus(verifyStatus, 'No files were found in that selection.', 'warning');
+    return;
+  }
+
+  let added = 0;
+  let skipped = 0;
+  let large = 0;
+
+  for (const entry of entries) {
+    const path = normalizePath(entry.path) || entry.file.name;
+
+    if (verifyFiles.has(path)) {
+      skipped += 1;
+      continue;
+    }
+
+    verifyFiles.set(path, {
+      file: entry.file,
+      path,
+      sha256: null,
+      status: 'queued',
+      error: null,
+    });
+    added += 1;
+
+    if (entry.file.size >= LARGE_FILE_BYTES) {
+      large += 1;
+    }
+  }
+
+  if (added > 0) {
+    invalidateVerification();
+  }
+
+  renderVerifyFiles();
+
+  if (added === 0) {
+    setStatus(
+      verifyStatus,
+      `Skipped ${formatFileCount(skipped)} because those paths are already selected.`,
+      'warning',
+    );
+    return;
+  }
+
+  const notes = [];
+
+  if (skipped > 0) {
+    notes.push(`${formatFileCount(skipped)} skipped because the path is already selected.`);
+  }
+
+  if (large > 0) {
+    notes.push(`${formatFileCount(large)} over 500 MB — hashing may take a while.`);
+  }
+
+  setStatus(verifyStatus, notes.join(' '), notes.length > 0 ? 'warning' : '');
+
+  void runVerifyHashQueue().catch((error) => {
+    isVerifyHashing = false;
+    resetVerifyProgress();
+
+    for (const item of verifyFiles.values()) {
+      if (item.status === 'hashing' || item.status === 'queued') {
+        item.status = 'error';
+        item.error = 'Hashing stopped unexpectedly.';
+      }
+    }
+
+    setStatus(
+      verifyStatus,
+      error instanceof Error ? error.message : 'Hashing stopped unexpectedly.',
+      'error',
+    );
+    renderVerifyFiles();
+  });
+}
+
+/**
+ * Hash queued verification files one at a time, updating progress after each.
+ *
+ * @returns {Promise<void>}
+ */
+async function runVerifyHashQueue() {
+  if (isVerifyHashing) {
+    return;
+  }
+
+  const queue = Array.from(verifyFiles.values()).filter(
+    (item) => item.status === 'queued',
+  );
+
+  if (queue.length === 0) {
+    return;
+  }
+
+  isVerifyHashing = true;
+  updateVerifyControls();
+  verifyProgress.hidden = false;
+  verifyProgressBar.value = 0;
+  verifyProgressBar.textContent = '0%';
+  verifyProgressLabel.textContent = 'Hashing files…';
+  verifyProgressCount.textContent = `0 of ${queue.length}`;
+
+  let completed = 0;
+
+  for (const item of queue) {
+    item.status = 'hashing';
+    verifyProgressLabel.textContent = `Hashing ${item.path}`;
+    verifyProgressCount.textContent = `${completed} of ${queue.length}`;
+    updateVerifyControls();
+
+    try {
+      item.sha256 = await hashFile(item.file);
+      item.status = 'done';
+    } catch (error) {
+      item.status = 'error';
+      item.error = error instanceof Error ? error.message : 'Could not read this file.';
+    }
+
+    completed += 1;
+    const percent = Math.round((completed / queue.length) * 100);
+    verifyProgressBar.value = percent;
+    verifyProgressBar.textContent = `${percent}%`;
+    verifyProgressCount.textContent = `${completed} of ${queue.length}`;
+    updateVerifyControls();
+  }
+
+  isVerifyHashing = false;
+  resetVerifyProgress();
+
+  const failedItems = queue.filter((item) => item.status === 'error');
+  const hashed = queue.length - failedItems.length;
+
+  if (failedItems.length > 0) {
+    const first = failedItems[0];
+    const reason = first.error ?? 'Could not read this file.';
+    const hashedLabel = hashed === 0
+      ? 'No files were hashed'
+      : `Hashed ${formatFileCount(hashed)}`;
+
+    setStatus(
+      verifyStatus,
+      `${hashedLabel}. Could not hash ${formatFileCount(failedItems.length)}. First error — ${first.path}: ${reason}`,
+      'error',
+    );
+  } else {
+    setStatus(verifyStatus, `Hashed ${formatFileCount(hashed)}.`, 'success');
+  }
+
+  renderVerifyFiles();
+}
+
+/**
+ * Reset the verification progress display.
+ *
+ * @returns {void}
+ */
+function resetVerifyProgress() {
+  verifyProgress.hidden = true;
+  verifyProgressBar.value = 0;
+  verifyProgressBar.textContent = '0%';
+  verifyProgressLabel.textContent = 'Hashing files…';
+  verifyProgressCount.textContent = '';
+}
+
+/**
+ * Render the verification selection summary and controls.
+ *
+ * @returns {void}
+ */
+function renderVerifyFiles() {
+  updateVerifyFileSummary();
+  updateVerifyControls();
+}
+
+/**
+ * @returns {void}
+ */
+function updateVerifyFileSummary() {
+  const items = Array.from(verifyFiles.values());
+  const totalBytes = items.reduce((total, item) => total + item.file.size, 0);
+  const hasFiles = items.length > 0;
+
+  verifyFileSummary.textContent = hasFiles
+    ? `${formatFileCount(items.length)} · ${formatBytes(totalBytes)}`
+    : 'No files selected';
+
+  verifyClearButton.hidden = !hasFiles;
+  verifyFilesEmpty.hidden = hasFiles;
+}
+
+/**
+ * Enable or disable verification controls and describe what is still needed.
+ *
+ * @returns {void}
+ */
+function updateVerifyControls() {
+  const items = Array.from(verifyFiles.values());
+  const done = items.filter((item) => item.status === 'done').length;
+  const failed = items.filter((item) => item.status === 'error').length;
+  const pending = items.some(
+    (item) => item.status === 'queued' || item.status === 'hashing',
+  );
+  const hasSnapshot = verifySnapshotSelect.value !== '';
+
+  verifyChooseFilesButton.disabled = isVerifyHashing;
+  verifyChooseFolderButton.disabled = isVerifyHashing;
+  verifyClearButton.disabled = isVerifyHashing;
+  verifyButton.disabled = isVerifyHashing || pending || !hasSnapshot || done === 0;
+  verifyDropzone.classList.toggle('is-busy', isVerifyHashing);
+
+  if (isVerifyHashing) {
+    verifyHint.textContent = 'Hashing files…';
+  } else if (!hasSnapshot && items.length === 0) {
+    verifyHint.textContent = 'Select a snapshot and add files to verify.';
+  } else if (!hasSnapshot) {
+    verifyHint.textContent = 'Select a snapshot to compare against.';
+  } else if (items.length === 0) {
+    verifyHint.textContent = 'Add files or a folder to verify.';
+  } else if (pending) {
+    verifyHint.textContent = 'Hashing files…';
+  } else if (done === 0) {
+    verifyHint.textContent = failed > 0
+      ? `No files are ready to verify. ${formatFileCount(failed)} could not be hashed.`
+      : 'No files are ready to verify.';
+  } else {
+    const parts = [`${formatFileCount(done)} ready to verify.`];
+
+    if (failed > 0) {
+      parts.push(`${formatFileCount(failed)} could not be hashed and will be left out.`);
+    }
+
+    verifyHint.textContent = parts.join(' ');
+  }
+}
+
+/**
+ * Read files from a verification file or folder picker and reset the input.
+ *
+ * @param {HTMLInputElement} input
+ * @returns {void}
+ */
+function handleVerifyFileInput(input) {
+  const picked = input.files
+    ? Array.from(input.files, (file) => ({ file, path: pathForPickerFile(file) }))
+    : [];
+
+  input.value = '';
+  addVerifyEntries(picked);
+}
+
+/**
+ * Handle a drop on the verification dropzone.
+ *
+ * @param {DataTransfer} dataTransfer
+ * @returns {Promise<void>}
+ */
+async function handleVerifyDrop(dataTransfer) {
+  if (isVerifyHashing) {
+    setStatus(verifyStatus, 'Wait for hashing to finish before adding more files.', 'warning');
+    return;
+  }
+
+  setStatus(verifyStatus, 'Reading dropped items…');
+
+  try {
+    const entries = await readDroppedItems(dataTransfer);
+    addVerifyEntries(entries);
+  } catch (error) {
+    setStatus(
+      verifyStatus,
+      `Could not read the dropped items: ${error instanceof Error ? error.message : 'Unknown error.'}`,
+      'error',
+    );
+  }
+}
+
+/**
+ * Compare the selected files with the chosen snapshot and render the report.
+ *
+ * @returns {void}
+ */
+function runVerification() {
+  const snapshotId = verifySnapshotSelect.value;
+
+  if (!snapshotId) {
+    setStatus(verifyStatus, 'Select a snapshot to compare against.', 'warning');
+    return;
+  }
+
+  const pending = Array.from(verifyFiles.values()).some(
+    (item) => item.status === 'queued' || item.status === 'hashing',
+  );
+
+  if (isVerifyHashing || pending) {
+    setStatus(verifyStatus, 'Wait for hashing to finish before verifying.', 'warning');
+    return;
+  }
+
+  let snapshots;
+
+  try {
+    snapshots = loadSnapshots();
+  } catch (error) {
+    setStatus(
+      verifyStatus,
+      error instanceof Error ? error.message : 'Could not load saved snapshots.',
+      'error',
+    );
+    return;
+  }
+
+  const snapshot = snapshots.find((saved) => saved.id === snapshotId);
+
+  if (!snapshot) {
+    renderVerifySnapshotOptions();
+    setStatus(verifyStatus, 'That snapshot could not be found. Refreshing the list.', 'warning');
+    return;
+  }
+
+  /** @type {Map<string, { size: number, sha256: string }>} */
+  const currentFiles = new Map();
+  let failed = 0;
+
+  for (const item of verifyFiles.values()) {
+    if (item.status === 'done' && item.sha256 !== null) {
+      currentFiles.set(item.path, { size: item.file.size, sha256: item.sha256 });
+    } else {
+      failed += 1;
+    }
+  }
+
+  if (currentFiles.size === 0) {
+    setStatus(
+      verifyStatus,
+      'Add at least one file that has been hashed successfully.',
+      'error',
+    );
+    return;
+  }
+
+  let report;
+
+  try {
+    report = verifySnapshot(snapshot, currentFiles);
+  } catch (error) {
+    setStatus(
+      verifyStatus,
+      error instanceof Error ? error.message : 'Could not compare these files.',
+      'error',
+    );
+    return;
+  }
+
+  renderVerificationResults(report, snapshot);
+
+  const counts = `${report.summary.unchanged} unchanged, ${report.summary.modified} modified, ${report.summary.missing} missing, ${report.summary.added} added`;
+  const differences =
+    report.summary.modified + report.summary.missing + report.summary.added;
+  const tone = failed > 0 || differences > 0 ? 'warning' : 'success';
+  const message = `Compared ${formatFileCount(currentFiles.size)} against "${snapshot.name}": ${counts}.`;
+  const failedNote = failed === 1
+    ? '1 file could not be hashed and was left out, so that path may appear as missing.'
+    : `${formatFileCount(failed)} could not be hashed and were left out, so those paths may appear as missing.`;
+
+  setStatus(verifyStatus, failed > 0 ? `${message} ${failedNote}` : message, tone);
+
+  verifyResultsTitle.focus();
+}
+
+/**
+ * Render summary cards and the grouped status table.
+ *
+ * @param {import('./verifier.js').VerificationReport} report
+ * @param {import('./storage.js').Snapshot} snapshot
+ * @returns {void}
+ */
+function renderVerificationResults(report, snapshot) {
+  summaryUnchanged.textContent = String(report.summary.unchanged);
+  summaryModified.textContent = String(report.summary.modified);
+  summaryMissing.textContent = String(report.summary.missing);
+  summaryAdded.textContent = String(report.summary.added);
+
+  const checked = report.summary.unchanged + report.summary.modified + report.summary.added;
+  verifyResultsMeta.textContent = `${formatFileCount(checked)} checked against "${snapshot.name}"`;
+
+  const fragment = document.createDocumentFragment();
+
+  for (const status of VERIFY_STATUS_ORDER) {
+    for (const entry of report.results[status]) {
+      const row = document.createElement('tr');
+      const pathCell = document.createElement('td');
+      const statusCell = document.createElement('td');
+      const badge = document.createElement('span');
+      const sizeCell = document.createElement('td');
+
+      row.dataset.status = status;
+
+      pathCell.className = 'file-path';
+      pathCell.textContent = entry.path;
+
+      statusCell.className = 'status-cell';
+      badge.className = `status-badge status-badge-${status}`;
+      badge.textContent = VERIFY_STATUS_LABELS[status];
+      statusCell.append(badge);
+
+      sizeCell.className = 'file-size';
+
+      if (entry.size === null) {
+        sizeCell.textContent = '—';
+      } else {
+        sizeCell.textContent = formatBytes(entry.size);
+        sizeCell.title = entry.status === 'missing'
+          ? `${entry.size.toLocaleString()} bytes recorded in the snapshot`
+          : `${entry.size.toLocaleString()} bytes`;
+      }
+
+      row.append(pathCell, statusCell, sizeCell);
+      fragment.append(row);
+    }
+  }
+
+  if (report.summary.total === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+
+    cell.colSpan = 3;
+    cell.className = 'empty-copy';
+    cell.textContent = 'No files were available to compare.';
+    row.append(cell);
+    fragment.append(row);
+  }
+
+  verifyResultsBody.replaceChildren(fragment);
+  verifyPlaceholder.hidden = true;
+  verifyResults.hidden = false;
+}
+
 /* Event wiring */
 
 fileInput.addEventListener('change', () => {
@@ -987,13 +1592,110 @@ window.addEventListener('drop', (event) => {
   if (hasDraggedFiles(event)) {
     event.preventDefault();
     dragDepth = 0;
+    verifyDragDepth = 0;
     dropzone.classList.remove('is-dragover');
+    verifyDropzone.classList.remove('is-dragover');
   }
 });
 
 window.addEventListener('dragend', () => {
   dragDepth = 0;
+  verifyDragDepth = 0;
   dropzone.classList.remove('is-dragover');
+  verifyDropzone.classList.remove('is-dragover');
+});
+
+verifyFileInput.addEventListener('change', () => {
+  handleVerifyFileInput(verifyFileInput);
+});
+
+verifyFolderInput.addEventListener('change', () => {
+  handleVerifyFileInput(verifyFolderInput);
+});
+
+verifyChooseFilesButton.addEventListener('click', () => {
+  if (!isVerifyHashing) {
+    verifyFileInput.click();
+  }
+});
+
+verifyChooseFolderButton.addEventListener('click', () => {
+  if (!isVerifyHashing) {
+    verifyFolderInput.click();
+  }
+});
+
+verifyClearButton.addEventListener('click', () => {
+  if (isVerifyHashing) {
+    return;
+  }
+
+  verifyFiles.clear();
+  resetVerifyProgress();
+  invalidateVerification();
+  setStatus(verifyStatus, '');
+  renderVerifyFiles();
+});
+
+verifySnapshotSelect.addEventListener('change', () => {
+  invalidateVerification();
+
+  if (!isVerifyHashing) {
+    setStatus(verifyStatus, '');
+  }
+
+  updateVerifyControls();
+});
+
+verifyButton.addEventListener('click', () => {
+  runVerification();
+});
+
+verifyDropzone.addEventListener('dragenter', (event) => {
+  if (!hasDraggedFiles(event)) {
+    return;
+  }
+
+  event.preventDefault();
+  verifyDragDepth += 1;
+
+  if (!isVerifyHashing) {
+    verifyDropzone.classList.add('is-dragover');
+  }
+});
+
+verifyDropzone.addEventListener('dragover', (event) => {
+  if (!hasDraggedFiles(event)) {
+    return;
+  }
+
+  event.preventDefault();
+
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = isVerifyHashing ? 'none' : 'copy';
+  }
+});
+
+verifyDropzone.addEventListener('dragleave', (event) => {
+  if (!hasDraggedFiles(event)) {
+    return;
+  }
+
+  verifyDragDepth = Math.max(0, verifyDragDepth - 1);
+
+  if (verifyDragDepth === 0) {
+    verifyDropzone.classList.remove('is-dragover');
+  }
+});
+
+verifyDropzone.addEventListener('drop', (event) => {
+  event.preventDefault();
+  verifyDragDepth = 0;
+  verifyDropzone.classList.remove('is-dragover');
+
+  if (event.dataTransfer) {
+    void handleVerifyDrop(event.dataTransfer);
+  }
 });
 
 snapshotList.addEventListener('click', (event) => {

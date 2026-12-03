@@ -128,30 +128,98 @@
           <h3 id="verify-baseline-title">Baseline snapshot</h3>
           <div class="field">
             <label for="verify-snapshot">Snapshot</label>
-            <select id="verify-snapshot" name="verify-snapshot" disabled>
-              <option>Verification is not available yet</option>
+            <select id="verify-snapshot" name="verify-snapshot" aria-describedby="verify-snapshot-hint">
+              <option value="">No saved snapshots yet</option>
             </select>
-            <p class="field-hint">This view will be wired up in a later step.</p>
+            <p id="verify-snapshot-hint" class="field-hint">Choose the snapshot you want to compare against.</p>
           </div>
         </section>
 
         <section class="panel" aria-labelledby="verify-upload-title">
           <h3 id="verify-upload-title">Files to check</h3>
-          <div class="dropzone">
-            <p class="dropzone-title">Drop the files to compare</p>
+          <div id="verify-dropzone" class="dropzone">
+            <p class="dropzone-title">Drop files or a folder here</p>
             <p class="dropzone-hint">Use the same folder layout as the snapshot for the clearest results.</p>
+            <div class="dropzone-actions">
+              <button id="verify-choose-files" class="button" type="button">Choose files</button>
+              <button id="verify-choose-folder" class="button" type="button">Choose folder</button>
+            </div>
           </div>
+          <input id="verify-file-input" type="file" multiple hidden>
+          <input id="verify-folder-input" type="file" webkitdirectory multiple hidden>
+          <p class="field-hint">Folder selections drop the root folder name so paths stay comparable.</p>
         </section>
       </div>
 
+      <section class="panel" aria-labelledby="verify-selected-title">
+        <div class="panel-heading">
+          <h3 id="verify-selected-title">Selected files</h3>
+          <div class="panel-heading-actions">
+            <p id="verify-file-summary" class="field-hint">No files selected</p>
+            <button id="verify-clear-files" class="button button-quiet" type="button" hidden>Clear</button>
+          </div>
+        </div>
+
+        <div id="verify-progress" class="progress-block" hidden>
+          <div class="progress-meta">
+            <span id="verify-progress-label">Hashing files…</span>
+            <span id="verify-progress-count"></span>
+          </div>
+          <progress id="verify-progress-bar" max="100" value="0" aria-labelledby="verify-progress-label verify-progress-count">0%</progress>
+        </div>
+
+        <p id="verify-status" class="status-message" role="status" aria-live="polite"></p>
+        <p id="verify-files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
+      </section>
+
       <div class="action-bar">
-        <button class="button button-primary" type="button" disabled>Verify files</button>
+        <p id="verify-hint" class="action-bar-hint">Select a snapshot and add files to verify.</p>
+        <button id="verify-button" class="button button-primary" type="button" aria-describedby="verify-hint" disabled>Verify files</button>
       </div>
 
       <section class="panel" aria-labelledby="verify-results-title">
-        <h3 id="verify-results-title">Results</h3>
-        <div class="placeholder-box">
+        <div class="panel-heading">
+          <h3 id="verify-results-title" tabindex="-1">Results</h3>
+          <p id="verify-results-meta" class="field-hint"></p>
+        </div>
+
+        <div id="verify-placeholder" class="placeholder-box">
           <p>Verification results will appear here.</p>
+        </div>
+
+        <div id="verify-results" hidden>
+          <ul class="summary-cards" role="list" aria-label="Verification summary">
+            <li class="summary-card summary-card-unchanged">
+              <span class="summary-card-label">Unchanged</span>
+              <span id="summary-unchanged" class="summary-card-count">0</span>
+            </li>
+            <li class="summary-card summary-card-modified">
+              <span class="summary-card-label">Modified</span>
+              <span id="summary-modified" class="summary-card-count">0</span>
+            </li>
+            <li class="summary-card summary-card-missing">
+              <span class="summary-card-label">Missing</span>
+              <span id="summary-missing" class="summary-card-count">0</span>
+            </li>
+            <li class="summary-card summary-card-added">
+              <span class="summary-card-label">Added</span>
+              <span id="summary-added" class="summary-card-count">0</span>
+            </li>
+          </ul>
+
+          <div class="table-wrap">
+            <table class="file-table verify-table">
+              <caption class="visually-hidden">Verification results with path, status and size</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Path</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Size</th>
+                </tr>
+              </thead>
+              <tbody id="verify-results-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </section>
@@ -220,7 +288,7 @@
   <footer class="app-footer">
     <div class="container">
       <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
-      <p>Early build: verification, import/export and text diff are not available yet.</p>
+      <p>Early build: import/export and text diff are not available yet.</p>
     </div>
   </footer>
 
