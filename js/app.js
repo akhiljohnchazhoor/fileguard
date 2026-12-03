@@ -2,8 +2,8 @@
  * FileGuard — application UI.
  *
  * Handles view navigation, snapshot creation (file selection, sequential
- * hashing and saving), snapshot verification and the saved snapshot list.
- * Import/export and text diffing are not implemented yet.
+ * hashing and saving), snapshot verification, and the saved snapshot list
+ * including JSON import and export. Text diffing is not implemented yet.
  */
 
 import { hashFile } from './hasher.js';
@@ -12,6 +12,7 @@ import {
   createSnapshotId,
   deleteSnapshot,
   loadSnapshots,
+  parseSnapshotJson,
 } from './storage.js';
 import { verifySnapshot } from './verifier.js';
 
@@ -76,6 +77,10 @@ const savedCount = document.getElementById('saved-count');
 const savedEmpty = document.getElementById('saved-empty');
 const savedStatus = document.getElementById('saved-status');
 const snapshotList = document.getElementById('snapshot-list');
+const importSnapshotButton = document.getElementById('import-snapshot');
+const importSnapshotInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('import-snapshot-input')
+);
 
 /* Verify Files view */
 const verifySnapshotSelect = /** @type {HTMLSelectElement} */ (
@@ -848,6 +853,102 @@ function saveCurrentSnapshot() {
 /* Saved Snapshots */
 
 /**
+ * Turn a snapshot name into a safe JSON file name.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+function snapshotFileName(name) {
+  const base = name
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+    .trim();
+
+  return `${base || 'snapshot'}.json`;
+}
+
+/**
+ * Download a snapshot as pretty-printed JSON.
+ *
+ * @param {import('./storage.js').Snapshot} snapshot
+ * @returns {void}
+ */
+function exportSnapshot(snapshot) {
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = snapshotFileName(snapshot.name);
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Read a chosen JSON file, validate it and add it to saved snapshots.
+ *
+ * @param {File} file
+ * @returns {Promise<void>}
+ */
+async function importSnapshotFile(file) {
+  setStatus(savedStatus, `Reading "${file.name}"…`);
+
+  let text;
+
+  try {
+    text = await file.text();
+  } catch {
+    setStatus(
+      savedStatus,
+      `Could not read "${file.name}". Choose a JSON snapshot file and try again.`,
+      'error',
+    );
+    return;
+  }
+
+  let snapshot;
+
+  try {
+    snapshot = parseSnapshotJson(text);
+  } catch (error) {
+    setStatus(
+      savedStatus,
+      error instanceof Error ? error.message : 'That file is not a valid snapshot.',
+      'error',
+    );
+    return;
+  }
+
+  let stored;
+
+  try {
+    stored = addSnapshot(snapshot);
+  } catch (error) {
+    setStatus(
+      savedStatus,
+      error instanceof Error ? error.message : 'Could not save the imported snapshot.',
+      'error',
+    );
+    return;
+  }
+
+  renderSavedSnapshots();
+  setStatus(
+    savedStatus,
+    `Imported "${stored.name}" with ${formatFileCount(stored.files.length)}.`,
+    'success',
+  );
+  savedSnapshotsTitle.focus();
+}
+
+/**
  * Build one saved snapshot list item.
  *
  * @param {import('./storage.js').Snapshot} snapshot
@@ -859,6 +960,8 @@ function buildSnapshotItem(snapshot) {
   const name = document.createElement('h4');
   const meta = document.createElement('p');
   const time = document.createElement('time');
+  const actions = document.createElement('div');
+  const exportButton = document.createElement('button');
   const deleteButton = document.createElement('button');
   const totalBytes = snapshot.files.reduce((total, file) => total + file.size, 0);
 
@@ -877,14 +980,25 @@ function buildSnapshotItem(snapshot) {
     time,
   );
 
+  actions.className = 'snapshot-actions';
+
+  exportButton.className = 'button button-quiet';
+  exportButton.type = 'button';
+  exportButton.dataset.snapshotId = snapshot.id;
+  exportButton.dataset.action = 'export';
+  exportButton.setAttribute('aria-label', `Export snapshot ${snapshot.name} as JSON`);
+  exportButton.textContent = '↑ Export';
+
   deleteButton.className = 'button button-danger';
   deleteButton.type = 'button';
   deleteButton.dataset.snapshotId = snapshot.id;
+  deleteButton.dataset.action = 'delete';
   deleteButton.setAttribute('aria-label', `Delete snapshot ${snapshot.name}`);
   deleteButton.textContent = 'Delete';
 
+  actions.append(exportButton, deleteButton);
   info.append(name, meta);
-  item.append(info, deleteButton);
+  item.append(info, actions);
 
   return item;
 }
@@ -1698,6 +1812,20 @@ verifyDropzone.addEventListener('drop', (event) => {
   }
 });
 
+importSnapshotButton.addEventListener('click', () => {
+  importSnapshotInput.click();
+});
+
+importSnapshotInput.addEventListener('change', () => {
+  const file = importSnapshotInput.files?.[0] ?? null;
+
+  importSnapshotInput.value = '';
+
+  if (file) {
+    void importSnapshotFile(file);
+  }
+});
+
 snapshotList.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) {
     return;
@@ -1733,6 +1861,17 @@ snapshotList.addEventListener('click', (event) => {
   if (!snapshot) {
     setStatus(savedStatus, 'That snapshot could not be found. Refreshing the list.', 'warning');
     renderSavedSnapshots();
+    return;
+  }
+
+  if (button.getAttribute('data-action') === 'export') {
+    try {
+      exportSnapshot(snapshot);
+      setStatus(savedStatus, `Exported "${snapshot.name}".`, 'success');
+    } catch {
+      setStatus(savedStatus, 'Could not export that snapshot.', 'error');
+    }
+
     return;
   }
 

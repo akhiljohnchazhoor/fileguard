@@ -8,6 +8,8 @@
 const STORAGE_KEY = 'fileguard_snapshots_v1';
 const SNAPSHOT_VERSION = 1;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
+const MAX_SNAPSHOT_NAME_LENGTH = 120;
+const MAX_FILE_PATH_LENGTH = 1024;
 
 /**
  * @typedef {Object} SnapshotFile
@@ -187,6 +189,169 @@ export function loadSnapshots() {
   }
 
   return parsed;
+}
+
+/**
+ * Make an imported snapshot name unique against the saved snapshots.
+ *
+ * Appends " (2)", " (3)", and so on, keeping the result within the name
+ * length limit.
+ *
+ * @param {string} name Already trimmed and validated name.
+ * @param {Set<string>} existingNames Names of currently saved snapshots.
+ * @returns {string}
+ */
+function uniqueSnapshotName(name, existingNames) {
+  if (!existingNames.has(name)) {
+    return name;
+  }
+
+  for (let index = 2; ; index += 1) {
+    const suffix = ` (${index})`;
+    const base = name.slice(
+      0,
+      Math.max(0, MAX_SNAPSHOT_NAME_LENGTH - suffix.length),
+    );
+    const candidate = `${base}${suffix}`;
+
+    if (!existingNames.has(candidate)) {
+      return candidate;
+    }
+  }
+}
+
+/**
+ * Parse and validate a snapshot imported from a JSON file.
+ *
+ * The snapshot must be a version 1 object with a non-empty `name`, a valid
+ * `createdAt` date and a `files` array. Every file needs a relative `path`
+ * that is unique within the snapshot, a non-negative integer `size` and a
+ * 64-character hex `sha256`. The imported `id` is ignored and a new id is
+ * always generated. A name that already exists gets a numbered suffix.
+ *
+ * @param {string} text Raw contents of the chosen JSON file.
+ * @returns {Snapshot} A valid snapshot, ready for {@link addSnapshot}.
+ * @throws {Error} With a user-facing message when the JSON or structure is
+ *   invalid.
+ */
+export function parseSnapshotJson(text) {
+  let parsed;
+
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('That file is not valid JSON.');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('That file does not contain a snapshot object.');
+  }
+
+  const candidate = /** @type {Record<string, unknown>} */ (parsed);
+
+  if (candidate.version !== SNAPSHOT_VERSION) {
+    throw new Error('That snapshot uses an unsupported version. Only version 1 is supported.');
+  }
+
+  if (typeof candidate.name !== 'string' || candidate.name.trim().length === 0) {
+    throw new Error('That snapshot is missing a name.');
+  }
+
+  const trimmedName = candidate.name.trim();
+
+  if (trimmedName.length > MAX_SNAPSHOT_NAME_LENGTH) {
+    throw new Error(
+      `That snapshot name is too long. Use ${MAX_SNAPSHOT_NAME_LENGTH} characters or fewer.`,
+    );
+  }
+
+  if (
+    typeof candidate.createdAt !== 'string' ||
+    Number.isNaN(Date.parse(candidate.createdAt))
+  ) {
+    throw new Error('That snapshot is missing a valid creation date.');
+  }
+
+  if (!Array.isArray(candidate.files)) {
+    throw new Error('That snapshot is missing a files list.');
+  }
+
+  const paths = new Set();
+  /** @type {SnapshotFile[]} */
+  const files = [];
+
+  for (const [index, value] of candidate.files.entries()) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`File ${index + 1} in that snapshot is not a valid object.`);
+    }
+
+    const file = /** @type {Record<string, unknown>} */ (value);
+
+    if (typeof file.path !== 'string' || file.path.trim().length === 0) {
+      throw new Error(`File ${index + 1} in that snapshot is missing a path.`);
+    }
+
+    if (file.path.length > MAX_FILE_PATH_LENGTH) {
+      throw new Error(
+        `File ${index + 1} in that snapshot has a path longer than ${MAX_FILE_PATH_LENGTH} characters.`,
+      );
+    }
+
+    if (file.path.startsWith('/')) {
+      throw new Error(
+        `"${file.path}" in that snapshot must be a relative path that does not start with "/".`,
+      );
+    }
+
+    if (file.path.split('/').includes('..')) {
+      throw new Error(
+        `"${file.path}" in that snapshot must not contain ".." path segments.`,
+      );
+    }
+
+    if (
+      typeof file.size !== 'number' ||
+      !Number.isInteger(file.size) ||
+      file.size < 0
+    ) {
+      throw new Error(
+        `"${file.path}" in that snapshot has an invalid size. Use a non-negative whole number of bytes.`,
+      );
+    }
+
+    if (typeof file.sha256 !== 'string' || !SHA256_PATTERN.test(file.sha256)) {
+      throw new Error(`"${file.path}" in that snapshot does not have a valid SHA-256 hash.`);
+    }
+
+    if (paths.has(file.path)) {
+      throw new Error(`"${file.path}" appears more than once in that snapshot.`);
+    }
+
+    paths.add(file.path);
+    files.push({
+      path: file.path,
+      size: file.size,
+      sha256: file.sha256.toLowerCase(),
+      lastModified:
+        typeof file.lastModified === 'number' &&
+        Number.isFinite(file.lastModified) &&
+        file.lastModified >= 0
+          ? file.lastModified
+          : 0,
+    });
+  }
+
+  const existingNames = new Set(
+    loadSnapshots().map((snapshot) => snapshot.name),
+  );
+
+  return {
+    id: createSnapshotId(),
+    version: SNAPSHOT_VERSION,
+    name: uniqueSnapshotName(trimmedName, existingNames),
+    createdAt: candidate.createdAt,
+    files,
+  };
 }
 
 /**

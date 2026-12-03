@@ -234,8 +234,12 @@
       <section class="panel" aria-labelledby="saved-list-title">
         <div class="panel-heading">
           <h3 id="saved-list-title">Your snapshots</h3>
-          <p id="saved-count" class="field-hint"></p>
+          <div class="panel-heading-actions">
+            <p id="saved-count" class="field-hint"></p>
+            <button id="import-snapshot" class="button" type="button" aria-label="Import a snapshot from a JSON file">↓ Import</button>
+          </div>
         </div>
+        <input id="import-snapshot-input" type="file" accept=".json,application/json" hidden>
 
         <p id="saved-status" class="status-message" role="status" aria-live="polite"></p>
 
@@ -288,7 +292,7 @@
   <footer class="app-footer">
     <div class="container">
       <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
-      <p>Early build: import/export and text diff are not available yet.</p>
+      <p>Early build: text diff is not available yet.</p>
     </div>
   </footer>
 
