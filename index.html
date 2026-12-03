@@ -54,23 +54,65 @@
           <h3 id="create-details-title">Snapshot details</h3>
           <div class="field">
             <label for="snapshot-name">Snapshot name</label>
-            <input id="snapshot-name" name="snapshot-name" type="text" placeholder="e.g. Project baseline" disabled>
-            <p class="field-hint">Pick a name you will recognise in Saved Snapshots.</p>
+            <input id="snapshot-name" name="snapshot-name" type="text" placeholder="e.g. Project baseline" maxlength="120" autocomplete="off" aria-describedby="snapshot-name-hint">
+            <p id="snapshot-name-hint" class="field-hint">Pick a name you will recognise in Saved Snapshots.</p>
           </div>
         </section>
 
         <section class="panel" aria-labelledby="create-files-title">
           <h3 id="create-files-title">Files</h3>
-          <div class="dropzone">
+          <div id="dropzone" class="dropzone">
             <p class="dropzone-title">Drop files or a folder here</p>
             <p class="dropzone-hint">SHA-256 is calculated in your browser. Nothing is uploaded.</p>
+            <div class="dropzone-actions">
+              <button id="choose-files" class="button" type="button">Choose files</button>
+              <button id="choose-folder" class="button" type="button">Choose folder</button>
+            </div>
           </div>
-          <p class="field-hint">Folder uploads drop the root folder name so paths stay comparable.</p>
+          <input id="file-input" type="file" multiple hidden>
+          <input id="folder-input" type="file" webkitdirectory multiple hidden>
+          <p class="field-hint">Folder selections drop the root folder name so paths stay comparable.</p>
         </section>
       </div>
 
+      <section class="panel" aria-labelledby="selected-files-title">
+        <div class="panel-heading">
+          <h3 id="selected-files-title">Selected files</h3>
+          <div class="panel-heading-actions">
+            <p id="file-summary" class="field-hint">No files selected</p>
+            <button id="clear-files" class="button button-quiet" type="button" hidden>Clear</button>
+          </div>
+        </div>
+
+        <div id="hash-progress" class="progress-block" hidden>
+          <div class="progress-meta">
+            <span id="progress-label">Hashing files…</span>
+            <span id="progress-count"></span>
+          </div>
+          <progress id="progress-bar" max="100" value="0" aria-labelledby="progress-label progress-count">0%</progress>
+        </div>
+
+        <p id="create-status" class="status-message" role="status" aria-live="polite"></p>
+        <p id="files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
+
+        <div id="file-table-wrap" class="table-wrap" hidden>
+          <table class="file-table">
+            <caption class="visually-hidden">Selected files with size and SHA-256 hash</caption>
+            <thead>
+              <tr>
+                <th scope="col">Path</th>
+                <th scope="col">Size</th>
+                <th scope="col">SHA-256</th>
+              </tr>
+            </thead>
+            <tbody id="file-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
       <div class="action-bar">
-        <button class="button button-primary" type="button" disabled>Create snapshot</button>
+        <p id="save-hint" class="action-bar-hint">Add files and name the snapshot to save it.</p>
+        <button id="save-snapshot" class="button button-primary" type="button" disabled>Save snapshot</button>
       </div>
     </section>
 
@@ -87,9 +129,9 @@
           <div class="field">
             <label for="verify-snapshot">Snapshot</label>
             <select id="verify-snapshot" name="verify-snapshot" disabled>
-              <option>No snapshots saved yet</option>
+              <option>Verification is not available yet</option>
             </select>
-            <p class="field-hint">You can also import a snapshot from Saved Snapshots.</p>
+            <p class="field-hint">This view will be wired up in a later step.</p>
           </div>
         </section>
 
@@ -118,23 +160,22 @@
       <header class="view-header">
         <p class="eyebrow">Library</p>
         <h2 id="saved-snapshots-title" tabindex="-1">Saved Snapshots</h2>
-        <p class="view-lede">Browse, import, and export the snapshots stored in this browser.</p>
+        <p class="view-lede">Snapshots stored in this browser. They stay on this device until you delete them or clear browser data.</p>
       </header>
 
-      <div class="panel toolbar">
-        <div class="field">
-          <label for="snapshot-search">Search</label>
-          <input id="snapshot-search" name="snapshot-search" type="search" placeholder="Filter by name" disabled>
+      <section class="panel" aria-labelledby="saved-list-title">
+        <div class="panel-heading">
+          <h3 id="saved-list-title">Your snapshots</h3>
+          <p id="saved-count" class="field-hint"></p>
         </div>
-        <div class="toolbar-actions">
-          <button class="button" type="button" disabled><span aria-hidden="true">↓</span> Import</button>
-          <button class="button" type="button" disabled><span aria-hidden="true">↑</span> Export</button>
-        </div>
-      </div>
 
-      <section class="panel empty-state" aria-labelledby="saved-list-title">
-        <h3 id="saved-list-title">Your snapshots</h3>
-        <p>No snapshots yet. Create one to get started, or import a FileGuard JSON file.</p>
+        <p id="saved-status" class="status-message" role="status" aria-live="polite"></p>
+
+        <div id="saved-empty" class="empty-state">
+          <p>No snapshots yet. Create one to get started.</p>
+        </div>
+
+        <ul id="snapshot-list" class="snapshot-list" hidden></ul>
       </section>
     </section>
 
@@ -179,7 +220,7 @@
   <footer class="app-footer">
     <div class="container">
       <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
-      <p>Early build: navigation and layout only.</p>
+      <p>Early build: verification, import/export and text diff are not available yet.</p>
     </div>
   </footer>
 
