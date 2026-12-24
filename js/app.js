@@ -114,6 +114,13 @@ const verifyPlaceholder = document.getElementById('verify-placeholder');
 const verifyResults = document.getElementById('verify-results');
 const verifyResultsTitle = document.getElementById('verify-results-title');
 const verifyResultsMeta = document.getElementById('verify-results-meta');
+const verifySearchInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('verify-search')
+);
+const verifyFilterPills = Array.from(document.querySelectorAll('[data-status-filter]'));
+const verifyFilterCount = document.getElementById('verify-filter-count');
+const verifyFilterEmpty = document.getElementById('verify-filter-empty');
+const verifyTableWrap = document.getElementById('verify-table-wrap');
 const verifyResultsBody = document.getElementById('verify-results-body');
 const summaryUnchanged = document.getElementById('summary-unchanged');
 const summaryModified = document.getElementById('summary-modified');
@@ -129,6 +136,12 @@ let dragDepth = 0;
 const verifyFiles = new Map();
 let isVerifyHashing = false;
 let verifyDragDepth = 0;
+
+/** @type {import('./verifier.js').VerificationReport | null} */
+let currentVerificationReport = null;
+let verifySearchQuery = '';
+/** @type {'all' | 'unchanged' | 'modified' | 'missing' | 'added'} */
+let verifyStatusFilter = 'all';
 
 const savedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -1140,10 +1153,15 @@ function renderVerifySnapshotOptions() {
  * @returns {void}
  */
 function invalidateVerification() {
+  currentVerificationReport = null;
   verifyResults.hidden = true;
   verifyPlaceholder.hidden = false;
   verifyResultsMeta.textContent = '';
   verifyResultsBody.replaceChildren();
+  resetVerifyFilters();
+  verifyFilterCount.textContent = '';
+  verifyFilterEmpty.hidden = true;
+  verifyTableWrap.hidden = false;
   summaryUnchanged.textContent = '0';
   summaryModified.textContent = '0';
   summaryMissing.textContent = '0';
@@ -1151,31 +1169,37 @@ function invalidateVerification() {
 }
 
 /**
- * Add files to the verification selection and hash them one at a time.
+ * Replace the verification selection with a new set of files and hash them
+ * one at a time. Previous results, progress and filters are cleared.
  *
  * @param {PickedFile[]} entries
  * @returns {void}
  */
-function addVerifyEntries(entries) {
+function replaceVerifyEntries(entries) {
   if (isVerifyHashing) {
-    setStatus(verifyStatus, 'Wait for hashing to finish before adding more files.', 'warning');
+    setStatus(verifyStatus, 'Wait for hashing to finish before choosing new files.', 'warning');
     return;
   }
 
+  verifyFiles.clear();
+  resetVerifyProgress();
+  invalidateVerification();
+  setStatus(verifyStatus, '');
+
   if (entries.length === 0) {
+    renderVerifyFiles();
     setStatus(verifyStatus, 'No files were found in that selection.', 'warning');
     return;
   }
 
-  let added = 0;
-  let skipped = 0;
+  let duplicates = 0;
   let large = 0;
 
   for (const entry of entries) {
     const path = normalizePath(entry.path) || entry.file.name;
 
     if (verifyFiles.has(path)) {
-      skipped += 1;
+      duplicates += 1;
       continue;
     }
 
@@ -1186,32 +1210,21 @@ function addVerifyEntries(entries) {
       status: 'queued',
       error: null,
     });
-    added += 1;
 
     if (entry.file.size >= LARGE_FILE_BYTES) {
       large += 1;
     }
   }
 
-  if (added > 0) {
-    invalidateVerification();
-  }
-
   renderVerifyFiles();
 
-  if (added === 0) {
-    setStatus(
-      verifyStatus,
-      `Skipped ${formatFileCount(skipped)} because those paths are already selected.`,
-      'warning',
-    );
-    return;
-  }
-
+  const duplicateNote = duplicates > 0
+    ? `Skipped ${formatFileCount(duplicates)} because the same path appeared more than once in this selection.`
+    : '';
   const notes = [];
 
-  if (skipped > 0) {
-    notes.push(`${formatFileCount(skipped)} skipped because the path is already selected.`);
+  if (duplicateNote) {
+    notes.push(duplicateNote);
   }
 
   if (large > 0) {
@@ -1220,7 +1233,7 @@ function addVerifyEntries(entries) {
 
   setStatus(verifyStatus, notes.join(' '), notes.length > 0 ? 'warning' : '');
 
-  void runVerifyHashQueue().catch((error) => {
+  void runVerifyHashQueue(duplicateNote).catch((error) => {
     isVerifyHashing = false;
     resetVerifyProgress();
 
@@ -1243,9 +1256,11 @@ function addVerifyEntries(entries) {
 /**
  * Hash queued verification files one at a time, updating progress after each.
  *
+ * @param {string} [duplicateNote] Optional note about duplicates to keep in the
+ *   completion message.
  * @returns {Promise<void>}
  */
-async function runVerifyHashQueue() {
+async function runVerifyHashQueue(duplicateNote = '') {
   if (isVerifyHashing) {
     return;
   }
@@ -1295,6 +1310,7 @@ async function runVerifyHashQueue() {
 
   const failedItems = queue.filter((item) => item.status === 'error');
   const hashed = queue.length - failedItems.length;
+  const noteSuffix = duplicateNote ? ` ${duplicateNote}` : '';
 
   if (failedItems.length > 0) {
     const first = failedItems[0];
@@ -1305,11 +1321,15 @@ async function runVerifyHashQueue() {
 
     setStatus(
       verifyStatus,
-      `${hashedLabel}. Could not hash ${formatFileCount(failedItems.length)}. First error — ${first.path}: ${reason}`,
+      `${hashedLabel}. Could not hash ${formatFileCount(failedItems.length)}. First error — ${first.path}: ${reason}${noteSuffix}`,
       'error',
     );
   } else {
-    setStatus(verifyStatus, `Hashed ${formatFileCount(hashed)}.`, 'success');
+    setStatus(
+      verifyStatus,
+      `Hashed ${formatFileCount(hashed)}.${noteSuffix}`,
+      duplicateNote ? 'warning' : 'success',
+    );
   }
 
   renderVerifyFiles();
@@ -1411,7 +1431,7 @@ function handleVerifyFileInput(input) {
     : [];
 
   input.value = '';
-  addVerifyEntries(picked);
+  replaceVerifyEntries(picked);
 }
 
 /**
@@ -1422,7 +1442,7 @@ function handleVerifyFileInput(input) {
  */
 async function handleVerifyDrop(dataTransfer) {
   if (isVerifyHashing) {
-    setStatus(verifyStatus, 'Wait for hashing to finish before adding more files.', 'warning');
+    setStatus(verifyStatus, 'Wait for hashing to finish before choosing new files.', 'warning');
     return;
   }
 
@@ -1430,7 +1450,7 @@ async function handleVerifyDrop(dataTransfer) {
 
   try {
     const entries = await readDroppedItems(dataTransfer);
-    addVerifyEntries(entries);
+    replaceVerifyEntries(entries);
   } catch (error) {
     setStatus(
       verifyStatus,
@@ -1534,6 +1554,145 @@ function runVerification() {
 }
 
 /**
+ * Reset the results search and status pill to their defaults.
+ *
+ * @returns {void}
+ */
+function resetVerifyFilters() {
+  verifySearchQuery = '';
+  verifyStatusFilter = 'all';
+  verifySearchInput.value = '';
+
+  for (const pill of verifyFilterPills) {
+    const isActive = pill.dataset.statusFilter === 'all';
+    pill.classList.toggle('is-active', isActive);
+    pill.setAttribute('aria-pressed', String(isActive));
+  }
+}
+
+/**
+ * Highlight one status pill and re-render the visible rows.
+ *
+ * @param {string} status
+ * @returns {void}
+ */
+function setVerifyStatusFilter(status) {
+  if (status !== 'all' && !VERIFY_STATUS_ORDER.includes(status)) {
+    return;
+  }
+
+  verifyStatusFilter = /** @type {'all' | 'unchanged' | 'modified' | 'missing' | 'added'} */ (status);
+
+  for (const pill of verifyFilterPills) {
+    const isActive = pill.dataset.statusFilter === status;
+    pill.classList.toggle('is-active', isActive);
+    pill.setAttribute('aria-pressed', String(isActive));
+  }
+
+  renderVerifyRows();
+}
+
+/**
+ * Build one verification result row using safe DOM APIs.
+ *
+ * @param {import('./verifier.js').VerificationEntry} entry
+ * @returns {HTMLTableRowElement}
+ */
+function buildVerifyResultRow(entry) {
+  const row = document.createElement('tr');
+  const pathCell = document.createElement('td');
+  const statusCell = document.createElement('td');
+  const badge = document.createElement('span');
+  const sizeCell = document.createElement('td');
+
+  row.dataset.status = entry.status;
+
+  pathCell.className = 'file-path';
+  pathCell.textContent = entry.path;
+
+  statusCell.className = 'status-cell';
+  badge.className = `status-badge status-badge-${entry.status}`;
+  badge.textContent = VERIFY_STATUS_LABELS[entry.status];
+  statusCell.append(badge);
+
+  sizeCell.className = 'file-size';
+
+  if (entry.size === null) {
+    sizeCell.textContent = '—';
+  } else {
+    sizeCell.textContent = formatBytes(entry.size);
+    sizeCell.title = entry.status === 'missing'
+      ? `${entry.size.toLocaleString()} bytes recorded in the snapshot`
+      : `${entry.size.toLocaleString()} bytes`;
+  }
+
+  row.append(pathCell, statusCell, sizeCell);
+
+  return row;
+}
+
+/**
+ * Apply the current search text and status pill to the stored results.
+ *
+ * @returns {void}
+ */
+function renderVerifyRows() {
+  const report = currentVerificationReport;
+
+  if (!report) {
+    return;
+  }
+
+  const entries = [];
+
+  for (const status of VERIFY_STATUS_ORDER) {
+    entries.push(...report.results[status]);
+  }
+
+  const query = verifySearchQuery.trim().toLowerCase();
+  const visible = entries.filter((entry) => {
+    const matchesStatus = verifyStatusFilter === 'all' || entry.status === verifyStatusFilter;
+    const matchesSearch = query.length === 0 || entry.path.toLowerCase().includes(query);
+
+    return matchesStatus && matchesSearch;
+  });
+
+  if (entries.length === 0) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+
+    cell.colSpan = 3;
+    cell.className = 'empty-copy';
+    cell.textContent = 'No files were available to compare.';
+    row.append(cell);
+    verifyResultsBody.replaceChildren(row);
+    verifyFilterCount.textContent = 'Showing 0 of 0';
+    verifyFilterEmpty.hidden = true;
+    verifyTableWrap.hidden = false;
+    return;
+  }
+
+  verifyFilterCount.textContent = `Showing ${visible.length} of ${entries.length}`;
+
+  if (visible.length === 0) {
+    verifyResultsBody.replaceChildren();
+    verifyFilterEmpty.hidden = false;
+    verifyTableWrap.hidden = true;
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  for (const entry of visible) {
+    fragment.append(buildVerifyResultRow(entry));
+  }
+
+  verifyResultsBody.replaceChildren(fragment);
+  verifyFilterEmpty.hidden = true;
+  verifyTableWrap.hidden = false;
+}
+
+/**
  * Render summary cards and the grouped status table.
  *
  * @param {import('./verifier.js').VerificationReport} report
@@ -1541,6 +1700,7 @@ function runVerification() {
  * @returns {void}
  */
 function renderVerificationResults(report, snapshot) {
+  currentVerificationReport = report;
   summaryUnchanged.textContent = String(report.summary.unchanged);
   summaryModified.textContent = String(report.summary.modified);
   summaryMissing.textContent = String(report.summary.missing);
@@ -1549,54 +1709,9 @@ function renderVerificationResults(report, snapshot) {
   const checked = report.summary.unchanged + report.summary.modified + report.summary.added;
   verifyResultsMeta.textContent = `${formatFileCount(checked)} checked against "${snapshot.name}"`;
 
-  const fragment = document.createDocumentFragment();
+  resetVerifyFilters();
+  renderVerifyRows();
 
-  for (const status of VERIFY_STATUS_ORDER) {
-    for (const entry of report.results[status]) {
-      const row = document.createElement('tr');
-      const pathCell = document.createElement('td');
-      const statusCell = document.createElement('td');
-      const badge = document.createElement('span');
-      const sizeCell = document.createElement('td');
-
-      row.dataset.status = status;
-
-      pathCell.className = 'file-path';
-      pathCell.textContent = entry.path;
-
-      statusCell.className = 'status-cell';
-      badge.className = `status-badge status-badge-${status}`;
-      badge.textContent = VERIFY_STATUS_LABELS[status];
-      statusCell.append(badge);
-
-      sizeCell.className = 'file-size';
-
-      if (entry.size === null) {
-        sizeCell.textContent = '—';
-      } else {
-        sizeCell.textContent = formatBytes(entry.size);
-        sizeCell.title = entry.status === 'missing'
-          ? `${entry.size.toLocaleString()} bytes recorded in the snapshot`
-          : `${entry.size.toLocaleString()} bytes`;
-      }
-
-      row.append(pathCell, statusCell, sizeCell);
-      fragment.append(row);
-    }
-  }
-
-  if (report.summary.total === 0) {
-    const row = document.createElement('tr');
-    const cell = document.createElement('td');
-
-    cell.colSpan = 3;
-    cell.className = 'empty-copy';
-    cell.textContent = 'No files were available to compare.';
-    row.append(cell);
-    fragment.append(row);
-  }
-
-  verifyResultsBody.replaceChildren(fragment);
   verifyPlaceholder.hidden = true;
   verifyResults.hidden = false;
 }
@@ -1764,6 +1879,17 @@ verifySnapshotSelect.addEventListener('change', () => {
 verifyButton.addEventListener('click', () => {
   runVerification();
 });
+
+verifySearchInput.addEventListener('input', () => {
+  verifySearchQuery = verifySearchInput.value;
+  renderVerifyRows();
+});
+
+for (const pill of verifyFilterPills) {
+  pill.addEventListener('click', () => {
+    setVerifyStatusFilter(pill.dataset.statusFilter ?? 'all');
+  });
+}
 
 verifyDropzone.addEventListener('dragenter', (event) => {
   if (!hasDraggedFiles(event)) {

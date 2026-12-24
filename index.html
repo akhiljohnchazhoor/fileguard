@@ -207,7 +207,23 @@
             </li>
           </ul>
 
-          <div class="table-wrap">
+          <div class="verify-filters">
+            <div class="field verify-search">
+              <label for="verify-search">Search paths</label>
+              <input id="verify-search" type="search" placeholder="Filter by path…" autocomplete="off">
+            </div>
+            <div class="filter-pills" role="group" aria-label="Filter by status">
+              <button class="filter-pill is-active" type="button" data-status-filter="all" aria-pressed="true">All</button>
+              <button class="filter-pill" type="button" data-status-filter="unchanged" aria-pressed="false">Unchanged</button>
+              <button class="filter-pill" type="button" data-status-filter="modified" aria-pressed="false">Modified</button>
+              <button class="filter-pill" type="button" data-status-filter="missing" aria-pressed="false">Missing</button>
+              <button class="filter-pill" type="button" data-status-filter="added" aria-pressed="false">Added</button>
+            </div>
+          </div>
+          <p id="verify-filter-count" class="field-hint verify-filter-count" role="status" aria-live="polite"></p>
+          <p id="verify-filter-empty" class="empty-copy" hidden>No matching files</p>
+
+          <div id="verify-table-wrap" class="table-wrap">
             <table class="file-table verify-table">
               <caption class="visually-hidden">Verification results with path, status and size</caption>
               <thead>
