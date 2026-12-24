@@ -121,6 +121,13 @@ const verifyFilterPills = Array.from(document.querySelectorAll('[data-status-fil
 const verifyFilterCount = document.getElementById('verify-filter-count');
 const verifyFilterEmpty = document.getElementById('verify-filter-empty');
 const verifyTableWrap = document.getElementById('verify-table-wrap');
+const verifyReportActions = document.getElementById('verify-report-actions');
+const verifyExportJsonButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('verify-export-json')
+);
+const verifyExportMarkdownButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('verify-export-markdown')
+);
 const verifyResultsBody = document.getElementById('verify-results-body');
 const summaryUnchanged = document.getElementById('summary-unchanged');
 const summaryModified = document.getElementById('summary-modified');
@@ -139,6 +146,8 @@ let verifyDragDepth = 0;
 
 /** @type {import('./verifier.js').VerificationReport | null} */
 let currentVerificationReport = null;
+/** @type {import('./storage.js').Snapshot | null} */
+let currentVerificationSnapshot = null;
 let verifySearchQuery = '';
 /** @type {'all' | 'unchanged' | 'modified' | 'missing' | 'added'} */
 let verifyStatusFilter = 'all';
@@ -1154,7 +1163,9 @@ function renderVerifySnapshotOptions() {
  */
 function invalidateVerification() {
   currentVerificationReport = null;
+  currentVerificationSnapshot = null;
   verifyResults.hidden = true;
+  updateVerifyReportControls();
   verifyPlaceholder.hidden = false;
   verifyResultsMeta.textContent = '';
   verifyResultsBody.replaceChildren();
@@ -1714,6 +1725,246 @@ function renderVerificationResults(report, snapshot) {
 
   verifyPlaceholder.hidden = true;
   verifyResults.hidden = false;
+  currentVerificationSnapshot = snapshot;
+  updateVerifyReportControls();
+}
+
+/* Verification report export */
+
+/**
+ * Enable or hide the report export buttons based on whether a verification
+ * report is currently displayed.
+ *
+ * @returns {void}
+ */
+function updateVerifyReportControls() {
+  const hasReport = currentVerificationReport !== null && currentVerificationSnapshot !== null;
+
+  verifyReportActions.hidden = !hasReport;
+  verifyExportJsonButton.disabled = !hasReport;
+  verifyExportMarkdownButton.disabled = !hasReport;
+}
+
+/**
+ * Download a generated text file using a Blob URL.
+ *
+ * @param {string} fileName
+ * @param {string} content
+ * @param {string} mimeType
+ * @returns {void}
+ */
+function downloadTextFile(fileName, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = fileName;
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Build the downloadable report object from all verification results,
+ * independent of the current search or status filter.
+ *
+ * @param {import('./verifier.js').VerificationReport} report
+ * @param {import('./storage.js').Snapshot} snapshot
+ * @returns {object}
+ */
+function buildVerificationReportData(report, snapshot) {
+  const results = [];
+
+  for (const status of VERIFY_STATUS_ORDER) {
+    for (const entry of report.results[status]) {
+      results.push({
+        path: entry.path,
+        status: entry.status,
+        size: entry.size,
+        sha256: entry.sha256,
+        snapshotSize: entry.snapshotSize,
+        snapshotSha256: entry.snapshotSha256,
+      });
+    }
+  }
+
+  return {
+    snapshot: {
+      id: snapshot.id,
+      name: snapshot.name,
+    },
+    generatedAt: new Date().toISOString(),
+    summary: {
+      unchanged: report.summary.unchanged,
+      modified: report.summary.modified,
+      missing: report.summary.missing,
+      added: report.summary.added,
+      total: report.summary.total,
+    },
+    results,
+  };
+}
+
+/**
+ * Escape a value for use inside a Markdown table cell.
+ *
+ * @param {string | number | null} value
+ * @returns {string}
+ */
+function escapeMarkdownCell(value) {
+  if (value === null) {
+    return '—';
+  }
+
+  return String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '\\`')
+    .replace(/\r?\n|\r/g, ' ')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Format one verification entry as a Markdown table row.
+ *
+ * @param {import('./verifier.js').VerificationEntry} entry
+ * @returns {string}
+ */
+function formatVerificationMarkdownRow(entry) {
+  const cells = [
+    escapeMarkdownCell(entry.path),
+    escapeMarkdownCell(VERIFY_STATUS_LABELS[entry.status] ?? entry.status),
+    entry.size === null ? '—' : escapeMarkdownCell(formatBytes(entry.size)),
+    escapeMarkdownCell(entry.sha256),
+    entry.snapshotSize === null ? '—' : escapeMarkdownCell(formatBytes(entry.snapshotSize)),
+    escapeMarkdownCell(entry.snapshotSha256),
+  ];
+
+  return `| ${cells.join(' | ')} |`;
+}
+
+/**
+ * Build a Markdown verification report from all results.
+ *
+ * @param {import('./verifier.js').VerificationReport} report
+ * @param {import('./storage.js').Snapshot} snapshot
+ * @param {string} generatedAt ISO-8601 report timestamp.
+ * @returns {string}
+ */
+function buildVerificationReportMarkdown(report, snapshot, generatedAt) {
+  const lines = [
+    '# FileGuard Verification Report',
+    '',
+    `- **Snapshot:** ${escapeMarkdownCell(snapshot.name)}`,
+    `- **Snapshot ID:** ${escapeMarkdownCell(snapshot.id)}`,
+    `- **Report timestamp:** ${escapeMarkdownCell(generatedAt)}`,
+    '',
+    '## Summary',
+    '',
+    '| Status | Count |',
+    '| --- | ---: |',
+    `| Unchanged | ${report.summary.unchanged} |`,
+    `| Modified | ${report.summary.modified} |`,
+    `| Missing | ${report.summary.missing} |`,
+    `| Added | ${report.summary.added} |`,
+    `| Total | ${report.summary.total} |`,
+    '',
+    '## Results',
+    '',
+    '| Path | Status | Size | SHA-256 | Snapshot size | Snapshot SHA-256 |',
+    '| --- | --- | ---: | --- | ---: | --- |',
+  ];
+
+  for (const status of VERIFY_STATUS_ORDER) {
+    for (const entry of report.results[status]) {
+      lines.push(formatVerificationMarkdownRow(entry));
+    }
+  }
+
+  if (report.summary.total === 0) {
+    lines.push('| — | — | — | — | — | — |');
+  }
+
+  lines.push('');
+
+  return lines.join('\n');
+}
+
+/**
+ * Build the base file name for a report from its snapshot name.
+ *
+ * @param {string} snapshotName
+ * @returns {string}
+ */
+function verificationReportBaseName(snapshotName) {
+  return snapshotFileName(snapshotName).replace(/\.json$/i, '');
+}
+
+/**
+ * Export the current verification report as JSON, including all results.
+ *
+ * @returns {void}
+ */
+function exportVerificationReportJson() {
+  if (!currentVerificationReport || !currentVerificationSnapshot) {
+    setStatus(verifyStatus, 'Run a verification before exporting a report.', 'warning');
+    return;
+  }
+
+  const data = buildVerificationReportData(currentVerificationReport, currentVerificationSnapshot);
+
+  try {
+    downloadTextFile(
+      `${verificationReportBaseName(currentVerificationSnapshot.name)}-verification-report.json`,
+      JSON.stringify(data, null, 2),
+      'application/json',
+    );
+    setStatus(
+      verifyStatus,
+      `Exported JSON verification report for "${currentVerificationSnapshot.name}".`,
+      'success',
+    );
+  } catch {
+    setStatus(verifyStatus, 'Could not export the verification report.', 'error');
+  }
+}
+
+/**
+ * Export the current verification report as Markdown, including all results.
+ *
+ * @returns {void}
+ */
+function exportVerificationReportMarkdown() {
+  if (!currentVerificationReport || !currentVerificationSnapshot) {
+    setStatus(verifyStatus, 'Run a verification before exporting a report.', 'warning');
+    return;
+  }
+
+  const generatedAt = new Date().toISOString();
+  const markdown = buildVerificationReportMarkdown(
+    currentVerificationReport,
+    currentVerificationSnapshot,
+    generatedAt,
+  );
+
+  try {
+    downloadTextFile(
+      `${verificationReportBaseName(currentVerificationSnapshot.name)}-verification-report.md`,
+      markdown,
+      'text/markdown',
+    );
+    setStatus(
+      verifyStatus,
+      `Exported Markdown verification report for "${currentVerificationSnapshot.name}".`,
+      'success',
+    );
+  } catch {
+    setStatus(verifyStatus, 'Could not export the verification report.', 'error');
+  }
 }
 
 /* Event wiring */
@@ -1878,6 +2129,14 @@ verifySnapshotSelect.addEventListener('change', () => {
 
 verifyButton.addEventListener('click', () => {
   runVerification();
+});
+
+verifyExportJsonButton.addEventListener('click', () => {
+  exportVerificationReportJson();
+});
+
+verifyExportMarkdownButton.addEventListener('click', () => {
+  exportVerificationReportMarkdown();
 });
 
 verifySearchInput.addEventListener('input', () => {
