@@ -2,10 +2,11 @@
  * FileGuard — application UI.
  *
  * Handles view navigation, snapshot creation (file selection, sequential
- * hashing and saving), snapshot verification, and the saved snapshot list
- * including JSON import and export. Text diffing is not implemented yet.
+ * hashing and saving), snapshot verification and report export, saved
+ * snapshots (including JSON import/export), and text file diffing.
  */
 
+import { MAX_DIFF_LINES, diffLines } from './diff.js';
 import { hashFile } from './hasher.js';
 import {
   addSnapshot,
@@ -134,6 +135,33 @@ const summaryModified = document.getElementById('summary-modified');
 const summaryMissing = document.getElementById('summary-missing');
 const summaryAdded = document.getElementById('summary-added');
 
+/* Text File Diff view */
+const diffOldDropzone = document.getElementById('diff-old-dropzone');
+const diffNewDropzone = document.getElementById('diff-new-dropzone');
+const diffOldInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('diff-old-input')
+);
+const diffNewInput = /** @type {HTMLInputElement} */ (
+  document.getElementById('diff-new-input')
+);
+const diffOldChooseButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('diff-old-choose')
+);
+const diffNewChooseButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('diff-new-choose')
+);
+const diffOldFileLabel = document.getElementById('diff-old-file');
+const diffNewFileLabel = document.getElementById('diff-new-file');
+const diffCompareButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('diff-compare')
+);
+const diffHint = document.getElementById('diff-hint');
+const diffOutputTitle = document.getElementById('diff-output-title');
+const diffStatus = document.getElementById('diff-status');
+const diffSummary = document.getElementById('diff-summary');
+const diffPlaceholder = document.getElementById('diff-placeholder');
+const diffViewer = document.getElementById('diff-viewer');
+
 /** @type {SelectedFile[]} */
 let selectedFiles = [];
 let isHashing = false;
@@ -151,6 +179,14 @@ let currentVerificationSnapshot = null;
 let verifySearchQuery = '';
 /** @type {'all' | 'unchanged' | 'modified' | 'missing' | 'added'} */
 let verifyStatusFilter = 'all';
+
+/** @type {File | null} */
+let diffOldFile = null;
+/** @type {File | null} */
+let diffNewFile = null;
+let isDiffComparing = false;
+/** @type {Array<() => void>} */
+const diffDropzoneResetters = [];
 
 const savedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -1967,6 +2003,370 @@ function exportVerificationReportMarkdown() {
   }
 }
 
+/* Text File Diff */
+
+/**
+ * Decide whether a byte sample looks like binary rather than plain text.
+ *
+ * Flags NUL bytes outright and rejects samples where more than 5% of bytes
+ * are non-whitespace control characters.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {boolean}
+ */
+function looksBinary(bytes) {
+  const sampleLength = Math.min(bytes.length, 8192);
+
+  if (sampleLength === 0) {
+    return false;
+  }
+
+  let controlBytes = 0;
+
+  for (let index = 0; index < sampleLength; index += 1) {
+    const byte = bytes[index];
+
+    if (byte === 0x00) {
+      return true;
+    }
+
+    const isAllowedWhitespace =
+      byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d;
+
+    if ((byte < 0x20 && !isAllowedWhitespace) || byte === 0x7f) {
+      controlBytes += 1;
+    }
+  }
+
+  return controlBytes / sampleLength > 0.05;
+}
+
+/**
+ * Split decoded text into lines, normalizing CRLF and CR line endings.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function splitDiffLines(text) {
+  if (text.length === 0) {
+    return [];
+  }
+
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+
+  if (lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+
+  return lines;
+}
+
+/**
+ * Read and validate one text file for diffing.
+ *
+ * @param {File} file
+ * @returns {Promise<string[]>} Lines of the file.
+ * @throws {Error} With a user-facing message when the file is unreadable,
+ *   looks binary, is not UTF-8 text, or exceeds the line limit.
+ */
+async function readDiffLines(file) {
+  let buffer;
+
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    throw new Error(`Could not read "${file.name}". Try choosing it again.`);
+  }
+
+  const bytes = new Uint8Array(buffer);
+
+  if (looksBinary(bytes)) {
+    throw new Error(
+      `"${file.name}" looks like a binary file. Choose a plain text file instead.`,
+    );
+  }
+
+  let text;
+
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(
+      `"${file.name}" does not look like plain UTF-8 text. Choose a plain text file instead.`,
+    );
+  }
+
+  const lines = splitDiffLines(text);
+
+  if (lines.length > MAX_DIFF_LINES) {
+    throw new Error(
+      `"${file.name}" has ${lines.length.toLocaleString()} lines, which is more than the ${MAX_DIFF_LINES.toLocaleString()}-line limit for text diff.`,
+    );
+  }
+
+  return lines;
+}
+
+/**
+ * Enable or disable diff controls based on the selected files and busy state.
+ *
+ * @returns {void}
+ */
+function updateDiffControls() {
+  const hasBothFiles = diffOldFile !== null && diffNewFile !== null;
+
+  diffCompareButton.disabled = isDiffComparing || !hasBothFiles;
+  diffOldChooseButton.disabled = isDiffComparing;
+  diffNewChooseButton.disabled = isDiffComparing;
+
+  if (isDiffComparing) {
+    diffHint.textContent = 'Comparing files…';
+  } else if (!diffOldFile && !diffNewFile) {
+    diffHint.textContent = 'Select Version A (Old) and Version B (New) to compare.';
+  } else if (!diffOldFile) {
+    diffHint.textContent = 'Select Version A (Old) to compare.';
+  } else if (!diffNewFile) {
+    diffHint.textContent = 'Select Version B (New) to compare.';
+  } else {
+    diffHint.textContent = 'Ready to compare both files.';
+  }
+}
+
+/**
+ * Clear the current diff output and restore the placeholder.
+ *
+ * @returns {void}
+ */
+function resetDiffOutput() {
+  diffViewer.replaceChildren();
+  diffViewer.hidden = true;
+  diffPlaceholder.hidden = false;
+  diffSummary.textContent = '';
+}
+
+/**
+ * Store a selected file for one side of the comparison and clear stale output.
+ *
+ * @param {'old' | 'new'} version
+ * @param {File} file
+ * @returns {void}
+ */
+function setDiffFile(version, file) {
+  if (isDiffComparing) {
+    setStatus(
+      diffStatus,
+      'Wait for the current comparison to finish before choosing another file.',
+      'warning',
+    );
+    return;
+  }
+
+  if (version === 'old') {
+    diffOldFile = file;
+    diffOldFileLabel.textContent = `${file.name} · ${formatBytes(file.size)}`;
+  } else {
+    diffNewFile = file;
+    diffNewFileLabel.textContent = `${file.name} · ${formatBytes(file.size)}`;
+  }
+
+  resetDiffOutput();
+  setStatus(diffStatus, '');
+  updateDiffControls();
+}
+
+/**
+ * Wire a diff dropzone to its choose button and file input.
+ *
+ * @param {{
+ *   dropzone: HTMLElement,
+ *   input: HTMLInputElement,
+ *   chooseButton: HTMLButtonElement,
+ *   version: 'old' | 'new'
+ * }} options
+ * @returns {void}
+ */
+function bindDiffDropzone({ dropzone, input, chooseButton, version }) {
+  let dragDepth = 0;
+
+  const resetDrag = () => {
+    dragDepth = 0;
+    dropzone.classList.remove('is-dragover');
+  };
+
+  diffDropzoneResetters.push(resetDrag);
+
+  chooseButton.addEventListener('click', () => {
+    if (!isDiffComparing) {
+      input.click();
+    }
+  });
+
+  input.addEventListener('change', () => {
+    const file = input.files?.[0] ?? null;
+
+    input.value = '';
+
+    if (file) {
+      setDiffFile(version, file);
+    }
+  });
+
+  dropzone.addEventListener('dragenter', (event) => {
+    if (!hasDraggedFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    dragDepth += 1;
+
+    if (!isDiffComparing) {
+      dropzone.classList.add('is-dragover');
+    }
+  });
+
+  dropzone.addEventListener('dragover', (event) => {
+    if (!hasDraggedFiles(event)) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = isDiffComparing ? 'none' : 'copy';
+    }
+  });
+
+  dropzone.addEventListener('dragleave', (event) => {
+    if (!hasDraggedFiles(event)) {
+      return;
+    }
+
+    dragDepth = Math.max(0, dragDepth - 1);
+
+    if (dragDepth === 0) {
+      dropzone.classList.remove('is-dragover');
+    }
+  });
+
+  dropzone.addEventListener('drop', (event) => {
+    const file = event.dataTransfer?.files?.[0] ?? null;
+
+    if (!file) {
+      event.preventDefault();
+      resetDrag();
+      setStatus(diffStatus, 'Drop a text file onto the dropzone.', 'warning');
+      return;
+    }
+
+    event.preventDefault();
+    resetDrag();
+    setDiffFile(version, file);
+  });
+}
+
+/**
+ * Render the line-by-line diff result using safe DOM APIs.
+ *
+ * @param {import('./diff.js').DiffLine[]} result
+ * @returns {void}
+ */
+function renderDiffResult(result) {
+  const fragment = document.createDocumentFragment();
+  let unchanged = 0;
+  let removed = 0;
+  let added = 0;
+
+  for (const line of result) {
+    const row = document.createElement('div');
+    const marker = document.createElement('span');
+    const text = document.createElement('span');
+
+    if (line.type === 'added') {
+      added += 1;
+    } else if (line.type === 'removed') {
+      removed += 1;
+    } else {
+      unchanged += 1;
+    }
+
+    row.className = `diff-line diff-line-${line.type}`;
+    marker.className = 'diff-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.textContent = line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
+    text.className = 'diff-text';
+    text.textContent = line.text;
+
+    row.append(marker, text);
+    fragment.append(row);
+  }
+
+  diffViewer.replaceChildren(fragment);
+  diffSummary.textContent = `${unchanged.toLocaleString()} unchanged, ${removed.toLocaleString()} removed, ${added.toLocaleString()} added.`;
+  diffPlaceholder.hidden = result.length > 0;
+  diffViewer.hidden = result.length === 0;
+}
+
+/**
+ * Read both selected files, compute the diff and render it.
+ *
+ * @returns {Promise<void>}
+ */
+async function compareDiffFiles() {
+  if (isDiffComparing) {
+    return;
+  }
+
+  if (!diffOldFile || !diffNewFile) {
+    setStatus(
+      diffStatus,
+      'Choose both Version A (Old) and Version B (New) before comparing.',
+      'warning',
+    );
+    return;
+  }
+
+  const oldFile = diffOldFile;
+  const newFile = diffNewFile;
+
+  isDiffComparing = true;
+  updateDiffControls();
+  resetDiffOutput();
+  setStatus(diffStatus, 'Reading files…');
+
+  try {
+    const [oldLines, newLines] = await Promise.all([
+      readDiffLines(oldFile),
+      readDiffLines(newFile),
+    ]);
+    const result = diffLines(oldLines, newLines);
+
+    renderDiffResult(result);
+
+    if (result.length === 0) {
+      setStatus(diffStatus, 'Both files are empty.');
+    } else {
+      setStatus(
+        diffStatus,
+        `Compared "${oldFile.name}" (Old) with "${newFile.name}" (New).`,
+        'success',
+      );
+    }
+
+    diffOutputTitle.focus();
+  } catch (error) {
+    resetDiffOutput();
+    setStatus(
+      diffStatus,
+      error instanceof Error ? error.message : 'Could not compare those files.',
+      'error',
+    );
+  } finally {
+    isDiffComparing = false;
+    updateDiffControls();
+  }
+}
+
 /* Event wiring */
 
 fileInput.addEventListener('change', () => {
@@ -2075,6 +2475,10 @@ window.addEventListener('drop', (event) => {
     verifyDragDepth = 0;
     dropzone.classList.remove('is-dragover');
     verifyDropzone.classList.remove('is-dragover');
+
+    for (const resetDrag of diffDropzoneResetters) {
+      resetDrag();
+    }
   }
 });
 
@@ -2083,6 +2487,10 @@ window.addEventListener('dragend', () => {
   verifyDragDepth = 0;
   dropzone.classList.remove('is-dragover');
   verifyDropzone.classList.remove('is-dragover');
+
+  for (const resetDrag of diffDropzoneResetters) {
+    resetDrag();
+  }
 });
 
 verifyFileInput.addEventListener('change', () => {
@@ -2196,6 +2604,26 @@ verifyDropzone.addEventListener('drop', (event) => {
     void handleVerifyDrop(event.dataTransfer);
   }
 });
+
+bindDiffDropzone({
+  dropzone: diffOldDropzone,
+  input: diffOldInput,
+  chooseButton: diffOldChooseButton,
+  version: 'old',
+});
+
+bindDiffDropzone({
+  dropzone: diffNewDropzone,
+  input: diffNewInput,
+  chooseButton: diffNewChooseButton,
+  version: 'new',
+});
+
+diffCompareButton.addEventListener('click', () => {
+  void compareDiffFiles();
+});
+
+updateDiffControls();
 
 importSnapshotButton.addEventListener('click', () => {
   importSnapshotInput.click();

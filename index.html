@@ -281,31 +281,45 @@
 
       <div class="diff-layout">
         <section class="panel" aria-labelledby="diff-original-title">
-          <h3 id="diff-original-title">Original file</h3>
-          <div class="dropzone dropzone-compact">
-            <p class="dropzone-title">Drop the first text file</p>
-            <p class="dropzone-hint">Plain text, up to 5,000 lines.</p>
+          <h3 id="diff-original-title">Version A: Old</h3>
+          <div id="diff-old-dropzone" class="dropzone dropzone-compact">
+            <p class="dropzone-title">Drop the old text file here</p>
+            <p class="dropzone-hint">Plain UTF-8 text, up to 5,000 lines.</p>
+            <div class="dropzone-actions">
+              <button id="diff-old-choose" class="button" type="button">Choose file</button>
+            </div>
+            <p id="diff-old-file" class="field-hint diff-file-name">No file selected</p>
           </div>
+          <input id="diff-old-input" type="file" hidden>
         </section>
 
         <section class="panel" aria-labelledby="diff-revised-title">
-          <h3 id="diff-revised-title">Revised file</h3>
-          <div class="dropzone dropzone-compact">
-            <p class="dropzone-title">Drop the second text file</p>
-            <p class="dropzone-hint">Plain text, up to 5,000 lines.</p>
+          <h3 id="diff-revised-title">Version B: New</h3>
+          <div id="diff-new-dropzone" class="dropzone dropzone-compact">
+            <p class="dropzone-title">Drop the new text file here</p>
+            <p class="dropzone-hint">Plain UTF-8 text, up to 5,000 lines.</p>
+            <div class="dropzone-actions">
+              <button id="diff-new-choose" class="button" type="button">Choose file</button>
+            </div>
+            <p id="diff-new-file" class="field-hint diff-file-name">No file selected</p>
           </div>
+          <input id="diff-new-input" type="file" hidden>
         </section>
       </div>
 
       <div class="action-bar">
-        <button class="button button-primary" type="button" disabled>Compare files</button>
+        <p id="diff-hint" class="action-bar-hint">Select Version A (Old) and Version B (New) to compare.</p>
+        <button id="diff-compare" class="button button-primary" type="button" disabled>Compare files</button>
       </div>
 
       <section class="panel" aria-labelledby="diff-output-title">
-        <h3 id="diff-output-title">Diff output</h3>
-        <div class="diff-placeholder">
+        <h3 id="diff-output-title" tabindex="-1">Diff output</h3>
+        <p id="diff-status" class="status-message" role="status" aria-live="polite"></p>
+        <p id="diff-summary" class="field-hint"></p>
+        <div id="diff-placeholder" class="diff-placeholder">
           <p>Line additions and removals will appear here.</p>
         </div>
+        <div id="diff-viewer" class="diff-viewer" hidden></div>
       </section>
     </section>
   </main>
@@ -313,7 +327,7 @@
   <footer class="app-footer">
     <div class="container">
       <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
-      <p>Early build: text diff is not available yet.</p>
+      <p>Text files are compared line by line in your browser; nothing is uploaded.</p>
     </div>
   </footer>
 
