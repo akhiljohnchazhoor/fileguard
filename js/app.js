@@ -119,6 +119,9 @@ const verifySearchInput = /** @type {HTMLInputElement} */ (
   document.getElementById('verify-search')
 );
 const verifyFilterPills = Array.from(document.querySelectorAll('[data-status-filter]'));
+const verifyResetFiltersButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('verify-reset-filters')
+);
 const verifyFilterCount = document.getElementById('verify-filter-count');
 const verifyFilterEmpty = document.getElementById('verify-filter-empty');
 const verifyTableWrap = document.getElementById('verify-table-wrap');
@@ -1601,6 +1604,16 @@ function runVerification() {
 }
 
 /**
+ * Enable the reset button only when a search term or non-All status pill is active.
+ *
+ * @returns {void}
+ */
+function updateVerifyResetButton() {
+  verifyResetFiltersButton.disabled =
+    verifySearchQuery.length === 0 && verifyStatusFilter === 'all';
+}
+
+/**
  * Reset the results search and status pill to their defaults.
  *
  * @returns {void}
@@ -1615,6 +1628,8 @@ function resetVerifyFilters() {
     pill.classList.toggle('is-active', isActive);
     pill.setAttribute('aria-pressed', String(isActive));
   }
+
+  updateVerifyResetButton();
 }
 
 /**
@@ -1636,6 +1651,7 @@ function setVerifyStatusFilter(status) {
     pill.setAttribute('aria-pressed', String(isActive));
   }
 
+  updateVerifyResetButton();
   renderVerifyRows();
 }
 
@@ -2549,6 +2565,12 @@ verifyExportMarkdownButton.addEventListener('click', () => {
 
 verifySearchInput.addEventListener('input', () => {
   verifySearchQuery = verifySearchInput.value;
+  updateVerifyResetButton();
+  renderVerifyRows();
+});
+
+verifyResetFiltersButton.addEventListener('click', () => {
+  resetVerifyFilters();
   renderVerifyRows();
 });
 
@@ -2716,3 +2738,196 @@ window.addEventListener('hashchange', () => {
 });
 
 syncFromHash({ focusHeading: false });
+
+/* Theme toggle and About dialog */
+const THEME_STORAGE_KEY = 'fileguard_theme';
+const rootElement = document.documentElement;
+const themeToggle = document.getElementById('theme-toggle');
+const themeStateLabel = document.getElementById('theme-state-label');
+const aboutOpenButton = document.getElementById('about-open');
+const aboutModal = document.getElementById('about-modal');
+const aboutCloseButton = document.getElementById('about-close');
+const aboutCloseIconButton = document.getElementById('about-close-icon');
+
+/** @type {HTMLElement | null} */
+let lastFocusedBeforeModal = null;
+
+/**
+ * Read the saved theme preference.
+ *
+ * @returns {'light' | 'dark' | null}
+ */
+function readStoredTheme() {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+
+    return stored === 'light' || stored === 'dark' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Apply a theme to the document and keep the header toggle in sync.
+ *
+ * @param {'light' | 'dark'} theme
+ * @param {boolean} persist
+ * @returns {void}
+ */
+function applyTheme(theme, persist) {
+  rootElement.setAttribute('data-theme', theme);
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // The theme still applies for this session when storage is unavailable.
+    }
+  }
+
+  if (themeToggle) {
+    themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    themeToggle.setAttribute(
+      'aria-label',
+      theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+    );
+  }
+
+  if (themeStateLabel) {
+    themeStateLabel.textContent = theme === 'dark' ? 'Dark' : 'Light';
+  }
+}
+
+/**
+ * Toggle between Light and Dark themes.
+ *
+ * @returns {void}
+ */
+function toggleTheme() {
+  const current = rootElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  applyTheme(current === 'dark' ? 'light' : 'dark', true);
+}
+
+/**
+ * Close the About dialog and restore focus.
+ *
+ * @returns {void}
+ */
+function closeAboutModal() {
+  if (!aboutModal || aboutModal.hidden) {
+    return;
+  }
+
+  aboutModal.hidden = true;
+  document.body.style.removeProperty('overflow');
+
+  const target = lastFocusedBeforeModal ?? aboutOpenButton;
+
+  lastFocusedBeforeModal = null;
+
+  if (target instanceof HTMLElement) {
+    target.focus();
+  }
+}
+
+/**
+ * Open the About dialog and move focus inside it.
+ *
+ * @param {HTMLElement | null} trigger
+ * @returns {void}
+ */
+function openAboutModal(trigger) {
+  if (!aboutModal) {
+    return;
+  }
+
+  lastFocusedBeforeModal = trigger ?? aboutOpenButton;
+  aboutModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+
+  if (aboutCloseIconButton instanceof HTMLElement) {
+    aboutCloseIconButton.focus();
+  } else {
+    const dialog = aboutModal.querySelector('.modal');
+
+    if (dialog instanceof HTMLElement) {
+      dialog.focus();
+    }
+  }
+}
+
+/**
+ * Keep Tab focus inside the open modal.
+ *
+ * @param {KeyboardEvent} event
+ * @returns {void}
+ */
+function trapAboutModalFocus(event) {
+  if (!aboutModal || aboutModal.hidden || event.key !== 'Tab') {
+    return;
+  }
+
+  const focusable = Array.from(
+    aboutModal.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element instanceof HTMLElement && !element.hasAttribute('hidden'));
+
+  if (focusable.length === 0) {
+    return;
+  }
+
+  const first = /** @type {HTMLElement} */ (focusable[0]);
+  const last = /** @type {HTMLElement} */ (focusable[focusable.length - 1]);
+
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === aboutModal)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+applyTheme(readStoredTheme() ?? 'light', false);
+
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => {
+    toggleTheme();
+  });
+}
+
+if (aboutOpenButton) {
+  aboutOpenButton.addEventListener('click', () => {
+    openAboutModal(aboutOpenButton);
+  });
+}
+
+if (aboutModal) {
+  aboutModal.addEventListener('click', (event) => {
+    if (event.target === aboutModal) {
+      closeAboutModal();
+    }
+  });
+}
+
+if (aboutCloseButton) {
+  aboutCloseButton.addEventListener('click', closeAboutModal);
+}
+
+if (aboutCloseIconButton) {
+  aboutCloseIconButton.addEventListener('click', closeAboutModal);
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') {
+    return;
+  }
+
+  if (aboutModal && !aboutModal.hidden) {
+    event.preventDefault();
+    closeAboutModal();
+  }
+});
+
+document.addEventListener('keydown', trapAboutModalFocus);

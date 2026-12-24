@@ -5,39 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="FileGuard checks files for changes using SHA-256 hashes, entirely on your device.">
   <title>FileGuard — Local File Integrity Checker</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <script>
+    (function () {
+      var theme = 'light';
+      try {
+        var stored = localStorage.getItem('fileguard_theme');
+        if (stored === 'light' || stored === 'dark') {
+          theme = stored;
+        }
+      } catch (error) {
+        theme = 'light';
+      }
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="app-header">
-    <div class="container app-header-inner">
+    <div class="app-header-top">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">FG</span>
+        <img class="brand-mark" src="favicon.png" alt="" width="24" height="24">
         <div class="brand-copy">
           <h1 class="brand-name">FileGuard</h1>
-          <p class="brand-tagline">Local file integrity checker</p>
+          <p class="brand-tagline visually-hidden">Local file integrity checker</p>
         </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="about-open" class="button button-ghost" type="button">About</button>
+        <button id="theme-toggle" class="button button-ghost theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"></path>
+          </svg>
+          <span id="theme-state-label">Light</span>
+        </button>
       </div>
     </div>
 
     <nav class="view-nav" aria-label="Views">
-      <div class="container">
-        <ul class="view-nav-list" role="list">
-          <li>
-            <a class="view-nav-link is-active" href="#create-snapshot" data-view-link="create-snapshot" aria-current="page">Create Snapshot</a>
-          </li>
-          <li>
-            <a class="view-nav-link" href="#verify-files" data-view-link="verify-files">Verify Files</a>
-          </li>
-          <li>
-            <a class="view-nav-link" href="#saved-snapshots" data-view-link="saved-snapshots">Saved Snapshots</a>
-          </li>
-          <li>
-            <a class="view-nav-link" href="#text-diff" data-view-link="text-diff">Text File Diff</a>
-          </li>
-        </ul>
-      </div>
+      <ul class="view-nav-list" role="list">
+        <li>
+          <a class="view-nav-link is-active" href="#create-snapshot" data-view-link="create-snapshot" aria-current="page">Create Snapshot</a>
+        </li>
+        <li>
+          <a class="view-nav-link" href="#verify-files" data-view-link="verify-files">Verify Files</a>
+        </li>
+        <li>
+          <a class="view-nav-link" href="#saved-snapshots" data-view-link="saved-snapshots">Saved Snapshots</a>
+        </li>
+        <li>
+          <a class="view-nav-link" href="#text-diff" data-view-link="text-diff">Text File Diff</a>
+        </li>
+      </ul>
     </nav>
   </header>
 
@@ -65,7 +89,7 @@
             <p class="dropzone-title">Drop files or a folder here</p>
             <p class="dropzone-hint">SHA-256 is calculated in your browser. Nothing is uploaded.</p>
             <div class="dropzone-actions">
-              <button id="choose-files" class="button" type="button">Choose files</button>
+              <button id="choose-files" class="button button-primary" type="button">Choose files</button>
               <button id="choose-folder" class="button" type="button">Choose folder</button>
             </div>
           </div>
@@ -141,7 +165,7 @@
             <p class="dropzone-title">Drop files or a folder here</p>
             <p class="dropzone-hint">Use the same folder layout as the snapshot for the clearest results.</p>
             <div class="dropzone-actions">
-              <button id="verify-choose-files" class="button" type="button">Choose files</button>
+              <button id="verify-choose-files" class="button button-primary" type="button">Choose files</button>
               <button id="verify-choose-folder" class="button" type="button">Choose folder</button>
             </div>
           </div>
@@ -212,6 +236,7 @@
               <label for="verify-search">Search paths</label>
               <input id="verify-search" type="search" placeholder="Filter by path…" autocomplete="off">
             </div>
+            <button id="verify-reset-filters" class="button button-quiet verify-reset-filters" type="button" disabled>Reset filters</button>
             <div class="filter-pills" role="group" aria-label="Filter by status">
               <button class="filter-pill is-active" type="button" data-status-filter="all" aria-pressed="true">All</button>
               <button class="filter-pill" type="button" data-status-filter="unchanged" aria-pressed="false">Unchanged</button>
@@ -330,6 +355,31 @@
       <p>Text files are compared line by line in your browser; nothing is uploaded.</p>
     </div>
   </footer>
+
+  <div id="about-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title" aria-describedby="about-description" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h2 id="about-title" class="modal-title">About FileGuard</h2>
+          <p id="about-description" class="modal-description">Local file integrity checking with SHA-256 — no account, no server, no uploads.</p>
+        </div>
+        <button id="about-close-icon" class="button button-quiet button-icon" type="button" aria-label="Close dialog">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Local SHA-256 hashing.</strong> FileGuard reads each file in your browser and fingerprints it with the Web Crypto API's SHA-256 implementation. Identical files produce identical hashes, and even a one-byte change produces a different fingerprint.</p>
+        <p><strong>Zero-upload privacy.</strong> Files, hashes, and comparison results never leave this device. Nothing is sent to a server, analytics service, or third party. Snapshots live only in this browser's local storage until you delete them or clear site data.</p>
+        <p><strong>Private text diff.</strong> Text files are compared line by line entirely in memory on this device; neither file is uploaded or stored.</p>
+      </div>
+      <div class="modal-footer">
+        <button id="about-close" class="button button-outline" type="button">Close</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>
