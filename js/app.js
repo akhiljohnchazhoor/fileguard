@@ -71,12 +71,19 @@ const hashProgress = document.getElementById('hash-progress');
 const progressBar = /** @type {HTMLProgressElement} */ (document.getElementById('progress-bar'));
 const progressLabel = document.getElementById('progress-label');
 const progressCount = document.getElementById('progress-count');
+const createExportJsonButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('create-export-json')
+);
+const createExportMarkdownButton = /** @type {HTMLButtonElement} */ (
+  document.getElementById('create-export-markdown')
+);
 
 /* Saved Snapshots view */
 const savedSnapshotsTitle = document.getElementById('saved-snapshots-title');
 const savedCount = document.getElementById('saved-count');
 const savedEmpty = document.getElementById('saved-empty');
 const savedStatus = document.getElementById('saved-status');
+const savedTableWrap = document.getElementById('saved-table-wrap');
 const snapshotList = document.getElementById('snapshot-list');
 const importSnapshotButton = document.getElementById('import-snapshot');
 const importSnapshotInput = /** @type {HTMLInputElement} */ (
@@ -193,7 +200,6 @@ const diffDropzoneResetters = [];
 
 const savedDateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
-  timeStyle: 'short',
 });
 
 /**
@@ -655,6 +661,13 @@ function updateCreateControls() {
   chooseFolderButton.disabled = isHashing;
   clearFilesButton.disabled = isHashing;
   saveButton.disabled = isHashing || pending || ready === 0 || name.length === 0;
+  const canExport = !isHashing && !pending && ready > 0;
+  if (createExportJsonButton) {
+    createExportJsonButton.disabled = !canExport;
+  }
+  if (createExportMarkdownButton) {
+    createExportMarkdownButton.disabled = !canExport;
+  }
   dropzone.classList.toggle('is-busy', isHashing);
   fileTableWrap.setAttribute('aria-busy', String(isHashing));
 
@@ -911,6 +924,98 @@ function saveCurrentSnapshot() {
   setStatus(createStatus, savedMessage, failedCount > 0 ? 'warning' : 'success');
 }
 
+/* Create Snapshot preview exports */
+
+/**
+ * Build a snapshot-shaped object from the currently hashed selection.
+ *
+ * @returns {import('./storage.js').Snapshot}
+ */
+function buildCreatePreviewSnapshot() {
+  const files = selectedFiles
+    .filter((item) => item.status === 'done' && item.sha256 !== null)
+    .map((item) => ({
+      path: item.path,
+      size: item.file.size,
+      sha256: /** @type {string} */ (item.sha256),
+      lastModified: item.file.lastModified,
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  const name = snapshotNameInput.value.trim() || 'Untitled snapshot';
+
+  return {
+    id: createSnapshotId(),
+    version: 1,
+    name,
+    createdAt: new Date().toISOString(),
+    files,
+  };
+}
+
+/**
+ * Export the current preview selection as a snapshot JSON file.
+ *
+ * @returns {void}
+ */
+function exportCreatePreviewJson() {
+  const snapshot = buildCreatePreviewSnapshot();
+
+  if (snapshot.files.length === 0) {
+    setStatus(createStatus, 'Add at least one hashed file before exporting.', 'warning');
+    return;
+  }
+
+  try {
+    exportSnapshot(snapshot);
+    setStatus(createStatus, `Exported JSON preview for "${snapshot.name}".`, 'success');
+  } catch {
+    setStatus(createStatus, 'Could not export the JSON preview.', 'error');
+  }
+}
+
+/**
+ * Export the current preview selection as a Markdown table.
+ *
+ * @returns {void}
+ */
+function exportCreatePreviewMarkdown() {
+  const snapshot = buildCreatePreviewSnapshot();
+
+  if (snapshot.files.length === 0) {
+    setStatus(createStatus, 'Add at least one hashed file before exporting.', 'warning');
+    return;
+  }
+
+  const lines = [
+    '# FileGuard Snapshot Preview',
+    '',
+    `- **Snapshot:** ${escapeMarkdownCell(snapshot.name)}`,
+    `- **Generated at:** ${escapeMarkdownCell(snapshot.createdAt)}`,
+    '',
+    '| Path | Size | SHA-256 |',
+    '| --- | ---: | --- |',
+  ];
+
+  for (const file of snapshot.files) {
+    lines.push(
+      `| ${escapeMarkdownCell(file.path)} | ${escapeMarkdownCell(formatBytes(file.size))} | ${escapeMarkdownCell(file.sha256)} |`,
+    );
+  }
+
+  lines.push('');
+
+  try {
+    downloadTextFile(
+      `${snapshotFileName(snapshot.name).replace(/\.json$/i, '')}-preview.md`,
+      lines.join('\n'),
+      'text/markdown',
+    );
+    setStatus(createStatus, `Exported Markdown preview for "${snapshot.name}".`, 'success');
+  } catch {
+    setStatus(createStatus, 'Could not export the Markdown preview.', 'error');
+  }
+}
+
 /* Saved Snapshots */
 
 /**
@@ -1010,58 +1115,75 @@ async function importSnapshotFile(file) {
 }
 
 /**
- * Build one saved snapshot list item.
+ * Build one saved snapshot table row.
  *
  * @param {import('./storage.js').Snapshot} snapshot
- * @returns {HTMLLIElement}
+ * @returns {HTMLTableRowElement}
  */
 function buildSnapshotItem(snapshot) {
-  const item = document.createElement('li');
+  const row = document.createElement('tr');
+  const nameCell = document.createElement('td');
   const info = document.createElement('div');
-  const name = document.createElement('h4');
-  const meta = document.createElement('p');
+  const name = document.createElement('span');
+  const meta = document.createElement('span');
+  const filesCell = document.createElement('td');
+  const dateCell = document.createElement('td');
   const time = document.createElement('time');
+  const actionsCell = document.createElement('td');
   const actions = document.createElement('div');
+  const verifyButton = document.createElement('button');
   const exportButton = document.createElement('button');
   const deleteButton = document.createElement('button');
   const totalBytes = snapshot.files.reduce((total, file) => total + file.size, 0);
 
-  item.className = 'snapshot-item';
-  info.className = 'snapshot-info';
+  row.className = 'snapshot-item';
+  nameCell.className = 'snapshot-info';
+  info.className = 'snapshot-name-wrap';
   name.className = 'snapshot-name';
   name.textContent = snapshot.name;
   meta.className = 'snapshot-meta';
+  meta.textContent = formatBytes(totalBytes);
+  info.append(name, meta);
+
+  filesCell.className = 'snapshot-files';
+  filesCell.textContent = formatFileCount(snapshot.files.length);
+
+  dateCell.className = 'snapshot-date';
   time.dateTime = snapshot.createdAt;
   time.textContent = formatSavedDate(snapshot.createdAt);
+  time.title = new Date(snapshot.createdAt).toLocaleString();
+  dateCell.append(time);
 
-  meta.append(
-    document.createTextNode(
-      `${formatFileCount(snapshot.files.length)} · ${formatBytes(totalBytes)} · `,
-    ),
-    time,
-  );
-
+  actionsCell.className = 'snapshot-actions-cell';
   actions.className = 'snapshot-actions';
 
-  exportButton.className = 'button button-quiet';
+  verifyButton.className = 'button pill-action';
+  verifyButton.type = 'button';
+  verifyButton.dataset.snapshotId = snapshot.id;
+  verifyButton.dataset.action = 'verify';
+  verifyButton.setAttribute('aria-label', `Verify files against snapshot ${snapshot.name}`);
+  verifyButton.textContent = 'Verify';
+
+  exportButton.className = 'button pill-action';
   exportButton.type = 'button';
   exportButton.dataset.snapshotId = snapshot.id;
   exportButton.dataset.action = 'export';
   exportButton.setAttribute('aria-label', `Export snapshot ${snapshot.name} as JSON`);
   exportButton.textContent = '↑ Export';
 
-  deleteButton.className = 'button button-danger';
+  deleteButton.className = 'button pill-action pill-action-danger';
   deleteButton.type = 'button';
   deleteButton.dataset.snapshotId = snapshot.id;
   deleteButton.dataset.action = 'delete';
   deleteButton.setAttribute('aria-label', `Delete snapshot ${snapshot.name}`);
   deleteButton.textContent = 'Delete';
 
-  actions.append(exportButton, deleteButton);
-  info.append(name, meta);
-  item.append(info, actions);
+  actions.append(verifyButton, exportButton, deleteButton);
+  nameCell.append(info);
+  actionsCell.append(actions);
+  row.append(nameCell, filesCell, dateCell, actionsCell);
 
-  return item;
+  return row;
 }
 
 /**
@@ -1076,6 +1198,9 @@ function renderSavedSnapshots() {
     snapshots = loadSnapshots();
   } catch (error) {
     savedCount.textContent = '';
+    if (savedTableWrap) {
+      savedTableWrap.hidden = true;
+    }
     snapshotList.hidden = true;
     savedEmpty.hidden = true;
     setStatus(
@@ -1098,6 +1223,9 @@ function renderSavedSnapshots() {
     ? ''
     : `${sorted.length} ${sorted.length === 1 ? 'snapshot' : 'snapshots'}`;
   savedEmpty.hidden = sorted.length !== 0;
+  if (savedTableWrap) {
+    savedTableWrap.hidden = sorted.length === 0;
+  }
   snapshotList.hidden = sorted.length === 0;
   snapshotList.replaceChildren();
 
@@ -2139,11 +2267,11 @@ function updateDiffControls() {
   if (isDiffComparing) {
     diffHint.textContent = 'Comparing files…';
   } else if (!diffOldFile && !diffNewFile) {
-    diffHint.textContent = 'Select Version A (Old) and Version B (New) to compare.';
+    diffHint.textContent = 'Select the original and modified files to compare.';
   } else if (!diffOldFile) {
-    diffHint.textContent = 'Select Version A (Old) to compare.';
+    diffHint.textContent = 'Select the original file to compare.';
   } else if (!diffNewFile) {
-    diffHint.textContent = 'Select Version B (New) to compare.';
+    diffHint.textContent = 'Select the modified file to compare.';
   } else {
     diffHint.textContent = 'Ready to compare both files.';
   }
@@ -2336,7 +2464,7 @@ async function compareDiffFiles() {
   if (!diffOldFile || !diffNewFile) {
     setStatus(
       diffStatus,
-      'Choose both Version A (Old) and Version B (New) before comparing.',
+      'Choose both the original and modified files before comparing.',
       'warning',
     );
     return;
@@ -2364,7 +2492,7 @@ async function compareDiffFiles() {
     } else {
       setStatus(
         diffStatus,
-        `Compared "${oldFile.name}" (Old) with "${newFile.name}" (New).`,
+        `Compared "${oldFile.name}" (original) with "${newFile.name}" (modified).`,
         'success',
       );
     }
@@ -2430,6 +2558,18 @@ snapshotNameInput.addEventListener('keydown', (event) => {
 saveButton.addEventListener('click', () => {
   saveCurrentSnapshot();
 });
+
+if (createExportJsonButton) {
+  createExportJsonButton.addEventListener('click', () => {
+    exportCreatePreviewJson();
+  });
+}
+
+if (createExportMarkdownButton) {
+  createExportMarkdownButton.addEventListener('click', () => {
+    exportCreatePreviewMarkdown();
+  });
+}
 
 dropzone.addEventListener('dragenter', (event) => {
   if (!hasDraggedFiles(event)) {
@@ -2696,6 +2836,17 @@ snapshotList.addEventListener('click', (event) => {
   if (!snapshot) {
     setStatus(savedStatus, 'That snapshot could not be found. Refreshing the list.', 'warning');
     renderSavedSnapshots();
+    return;
+  }
+
+  if (button.getAttribute('data-action') === 'verify') {
+    window.location.hash = '#verify-files';
+    showView('verify-files');
+    renderVerifySnapshotOptions();
+    verifySnapshotSelect.value = id;
+    invalidateVerification();
+    setStatus(verifyStatus, '');
+    updateVerifyControls();
     return;
   }
 

@@ -6,6 +6,9 @@
   <meta name="description" content="FileGuard checks files for changes using SHA-256 hashes, entirely on your device.">
   <title>FileGuard — Local File Integrity Checker</title>
   <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     (function () {
       var theme = 'light';
@@ -27,23 +30,29 @@
 
   <header class="app-header">
     <div class="app-header-top">
-      <div class="brand">
-        <img class="brand-mark" src="favicon.png" alt="" width="24" height="24">
+      <a class="brand" href="#create-snapshot" aria-label="FileGuard home">
+        <img class="brand-mark" src="favicon.png" alt="" width="40" height="40">
         <div class="brand-copy">
           <h1 class="brand-name">FileGuard</h1>
           <p class="brand-tagline visually-hidden">Local file integrity checker</p>
         </div>
-      </div>
+      </a>
 
       <div class="header-actions">
-        <button id="about-open" class="button button-ghost" type="button">About</button>
-        <button id="theme-toggle" class="button button-ghost theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode">
-          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <button id="theme-toggle" class="button theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <circle cx="12" cy="12" r="9"></circle>
             <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"></path>
           </svg>
-          <span id="theme-state-label">Light</span>
+          <span id="theme-state-label" class="visually-hidden">Light</span>
         </button>
+        <a class="github-button" href="https://github.com/akhiljohnchazhoor/fileguard" target="_blank" rel="noopener noreferrer" aria-label="FileGuard on GitHub">
+          <svg class="github-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a id="about-open" class="header-about-link" href="#about" data-view-link="about">About</a>
       </div>
     </div>
 
@@ -67,222 +76,243 @@
 
   <main id="main-content" class="container app-main" tabindex="-1">
     <section class="view is-active" id="create-snapshot" data-view-panel aria-labelledby="create-snapshot-title">
-      <header class="view-header">
-        <p class="eyebrow">Create</p>
-        <h2 id="create-snapshot-title" tabindex="-1">Create Snapshot</h2>
-        <p class="view-lede">Record a fingerprint of the files you want to watch. FileGuard hashes each file locally so you can compare it against this baseline later.</p>
-      </header>
+      <div class="workspace-grid">
+        <section class="panel card-form" aria-labelledby="create-snapshot-title">
+          <header class="card-heading">
+            <h2 id="create-snapshot-title" tabindex="-1">Create Snapshot</h2>
+            <p class="card-subtitle">Create SHA-256 hashes locally in your browser. No files are uploaded.</p>
+          </header>
+          <h3 id="create-details-title" class="visually-hidden">Snapshot details</h3>
 
-      <div class="panel-grid">
-        <section class="panel" aria-labelledby="create-details-title">
-          <h3 id="create-details-title">Snapshot details</h3>
-          <div class="field">
-            <label for="snapshot-name">Snapshot name</label>
-            <input id="snapshot-name" name="snapshot-name" type="text" placeholder="e.g. Project baseline" maxlength="120" autocomplete="off" aria-describedby="snapshot-name-hint">
-            <p id="snapshot-name-hint" class="field-hint">Pick a name you will recognise in Saved Snapshots.</p>
-          </div>
-        </section>
+          <div class="form-stack">
+            <h3 id="create-files-title" class="visually-hidden">Files</h3>
+            <div id="dropzone" class="dropzone">
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M12 16V4"></path>
+                  <path d="m7 9 5-5 5 5"></path>
+                  <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path>
+                </svg>
+              </div>
+              <p class="dropzone-title">Drag and drop files here, or</p>
+              <div class="dropzone-actions">
+                <button id="choose-files" class="button button-link" type="button">browse files</button>
+                <span class="dropzone-separator" aria-hidden="true">/</span>
+                <button id="choose-folder" class="button button-link" type="button">browse folder</button>
+              </div>
+              <p class="dropzone-hint">Files never leave your browser</p>
+            </div>
+            <input id="file-input" type="file" multiple hidden>
+            <input id="folder-input" type="file" webkitdirectory multiple hidden>
 
-        <section class="panel" aria-labelledby="create-files-title">
-          <h3 id="create-files-title">Files</h3>
-          <div id="dropzone" class="dropzone">
-            <p class="dropzone-title">Drop files or a folder here</p>
-            <p class="dropzone-hint">SHA-256 is calculated in your browser. Nothing is uploaded.</p>
-            <div class="dropzone-actions">
-              <button id="choose-files" class="button button-primary" type="button">Choose files</button>
-              <button id="choose-folder" class="button" type="button">Choose folder</button>
+            <div class="field">
+              <label for="snapshot-name">Snapshot Name</label>
+              <input id="snapshot-name" name="snapshot-name" type="text" placeholder="e.g. Project Backup - Dec 2026" maxlength="120" autocomplete="off" aria-describedby="snapshot-name-hint">
+              <p id="snapshot-name-hint" class="field-hint">Pick a name you will recognise in Saved Snapshots.</p>
             </div>
           </div>
-          <input id="file-input" type="file" multiple hidden>
-          <input id="folder-input" type="file" webkitdirectory multiple hidden>
-          <p class="field-hint">Folder selections drop the root folder name so paths stay comparable.</p>
+
+          <div class="action-bar card-footer">
+            <p id="save-hint" class="action-bar-hint">Add files and name the snapshot to save it.</p>
+            <button id="save-snapshot" class="button button-primary" type="button" disabled>Generate Snapshot</button>
+          </div>
         </section>
-      </div>
 
-      <section class="panel" aria-labelledby="selected-files-title">
-        <div class="panel-heading">
-          <h3 id="selected-files-title">Selected files</h3>
-          <div class="panel-heading-actions">
-            <p id="file-summary" class="field-hint">No files selected</p>
-            <button id="clear-files" class="button button-quiet" type="button" hidden>Clear</button>
+        <section class="panel card-results" aria-labelledby="selected-files-title">
+          <div class="panel-heading results-heading">
+            <h3 id="selected-files-title">Results preview</h3>
+            <div class="panel-heading-actions">
+              <p id="file-summary" class="field-hint">No files selected</p>
+              <button id="clear-files" class="button button-quiet button-sm" type="button" hidden>Clear</button>
+            </div>
           </div>
-        </div>
 
-        <div id="hash-progress" class="progress-block" hidden>
-          <div class="progress-meta">
-            <span id="progress-label">Hashing files…</span>
-            <span id="progress-count"></span>
+          <div class="card-body">
+            <div id="hash-progress" class="progress-block" hidden>
+              <div class="progress-meta">
+                <span id="progress-label">Hashing files…</span>
+                <span id="progress-count"></span>
+              </div>
+              <progress id="progress-bar" max="100" value="0" aria-labelledby="progress-label progress-count">0%</progress>
+            </div>
+
+            <p id="create-status" class="status-message" role="status" aria-live="polite"></p>
+            <p id="files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
+
+            <div id="file-table-wrap" class="table-wrap" hidden>
+              <table class="file-table">
+                <caption class="visually-hidden">Selected files with size and SHA-256 hash</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Path</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">SHA-256 Hash</th>
+                  </tr>
+                </thead>
+                <tbody id="file-table-body"></tbody>
+              </table>
+            </div>
           </div>
-          <progress id="progress-bar" max="100" value="0" aria-labelledby="progress-label progress-count">0%</progress>
-        </div>
 
-        <p id="create-status" class="status-message" role="status" aria-live="polite"></p>
-        <p id="files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
-
-        <div id="file-table-wrap" class="table-wrap" hidden>
-          <table class="file-table">
-            <caption class="visually-hidden">Selected files with size and SHA-256 hash</caption>
-            <thead>
-              <tr>
-                <th scope="col">Path</th>
-                <th scope="col">Size</th>
-                <th scope="col">SHA-256</th>
-              </tr>
-            </thead>
-            <tbody id="file-table-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <div class="action-bar">
-        <p id="save-hint" class="action-bar-hint">Add files and name the snapshot to save it.</p>
-        <button id="save-snapshot" class="button button-primary" type="button" disabled>Save snapshot</button>
+          <div class="card-footer">
+            <div class="export-actions">
+              <button id="create-export-json" class="button button-outline button-sm" type="button" disabled>↑ Export JSON</button>
+              <button id="create-export-markdown" class="button button-outline button-sm" type="button" disabled>↑ Export Markdown</button>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
     <section class="view" id="verify-files" data-view-panel aria-labelledby="verify-files-title" hidden>
-      <header class="view-header">
-        <p class="eyebrow">Verify</p>
-        <h2 id="verify-files-title" tabindex="-1">Verify Files</h2>
-        <p class="view-lede">Compare a set of files with a saved snapshot to see what changed, what disappeared, and what is new.</p>
-      </header>
+      <div class="workspace-grid">
+        <section class="panel card-form" aria-labelledby="verify-files-title">
+          <header class="card-heading">
+            <h2 id="verify-files-title" tabindex="-1">Verify Files</h2>
+            <p class="card-subtitle">Check if files have changed against a saved snapshot.</p>
+          </header>
 
-      <div class="panel-grid">
-        <section class="panel" aria-labelledby="verify-baseline-title">
-          <h3 id="verify-baseline-title">Baseline snapshot</h3>
-          <div class="field">
-            <label for="verify-snapshot">Snapshot</label>
-            <select id="verify-snapshot" name="verify-snapshot" aria-describedby="verify-snapshot-hint">
-              <option value="">No saved snapshots yet</option>
-            </select>
-            <p id="verify-snapshot-hint" class="field-hint">Choose the snapshot you want to compare against.</p>
+          <div class="form-stack">
+            <div class="field">
+              <label for="verify-snapshot" id="verify-baseline-title">Snapshot</label>
+              <select id="verify-snapshot" name="verify-snapshot" aria-describedby="verify-snapshot-hint">
+                <option value="">No saved snapshots yet</option>
+              </select>
+              <p id="verify-snapshot-hint" class="field-hint">Choose the snapshot you want to compare against.</p>
+            </div>
+
+            <h3 id="verify-upload-title" class="visually-hidden">Files to check</h3>
+            <div id="verify-dropzone" class="dropzone">
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M12 16V4"></path>
+                  <path d="m7 9 5-5 5 5"></path>
+                  <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path>
+                </svg>
+              </div>
+              <p class="dropzone-title">Drop files to verify, or</p>
+              <div class="dropzone-actions">
+                <button id="verify-choose-files" class="button button-link" type="button">browse files</button>
+                <span class="dropzone-separator" aria-hidden="true">/</span>
+                <button id="verify-choose-folder" class="button button-link" type="button">browse folder</button>
+              </div>
+              <p class="dropzone-hint">Files never leave your browser</p>
+            </div>
+            <input id="verify-file-input" type="file" multiple hidden>
+            <input id="verify-folder-input" type="file" webkitdirectory multiple hidden>
+          </div>
+
+          <section class="selected-summary" aria-labelledby="verify-selected-title">
+            <div class="panel-heading">
+              <h3 id="verify-selected-title">Selected files</h3>
+              <div class="panel-heading-actions">
+                <p id="verify-file-summary" class="field-hint">No files selected</p>
+                <button id="verify-clear-files" class="button button-quiet button-sm" type="button" hidden>Clear</button>
+              </div>
+            </div>
+
+            <div id="verify-progress" class="progress-block" hidden>
+              <div class="progress-meta">
+                <span id="verify-progress-label">Hashing files…</span>
+                <span id="verify-progress-count"></span>
+              </div>
+              <progress id="verify-progress-bar" max="100" value="0" aria-labelledby="verify-progress-label verify-progress-count">0%</progress>
+            </div>
+
+            <p id="verify-status" class="status-message" role="status" aria-live="polite"></p>
+            <p id="verify-files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
+          </section>
+
+          <div class="action-bar card-footer">
+            <p id="verify-hint" class="action-bar-hint">Select a snapshot and add files to verify.</p>
+            <button id="verify-button" class="button button-primary" type="button" aria-describedby="verify-hint" disabled>Verify Files</button>
           </div>
         </section>
 
-        <section class="panel" aria-labelledby="verify-upload-title">
-          <h3 id="verify-upload-title">Files to check</h3>
-          <div id="verify-dropzone" class="dropzone">
-            <p class="dropzone-title">Drop files or a folder here</p>
-            <p class="dropzone-hint">Use the same folder layout as the snapshot for the clearest results.</p>
-            <div class="dropzone-actions">
-              <button id="verify-choose-files" class="button button-primary" type="button">Choose files</button>
-              <button id="verify-choose-folder" class="button" type="button">Choose folder</button>
+        <section class="panel card-results" aria-labelledby="verify-results-title">
+          <div class="panel-heading results-heading">
+            <h3 id="verify-results-title" tabindex="-1">Verification Results</h3>
+            <p id="verify-results-meta" class="field-hint"></p>
+          </div>
+
+          <div class="card-body results-body">
+            <div id="verify-placeholder" class="placeholder-box">
+              <p>Verification results will appear here.</p>
+            </div>
+
+            <div id="verify-results" hidden>
+              <ul class="summary-cards" role="list" aria-label="Verification summary">
+                <li class="summary-card summary-card-unchanged">
+                  <span class="summary-card-label">Unchanged</span>
+                  <span id="summary-unchanged" class="summary-card-count">0</span>
+                </li>
+                <li class="summary-card summary-card-modified">
+                  <span class="summary-card-label">Modified</span>
+                  <span id="summary-modified" class="summary-card-count">0</span>
+                </li>
+                <li class="summary-card summary-card-missing">
+                  <span class="summary-card-label">Missing</span>
+                  <span id="summary-missing" class="summary-card-count">0</span>
+                </li>
+                <li class="summary-card summary-card-added">
+                  <span class="summary-card-label">Added</span>
+                  <span id="summary-added" class="summary-card-count">0</span>
+                </li>
+              </ul>
+
+              <div class="verify-filters">
+                <div class="field verify-search">
+                  <label for="verify-search">Search paths</label>
+                  <input id="verify-search" type="search" placeholder="Filter by path…" autocomplete="off">
+                </div>
+                <button id="verify-reset-filters" class="button button-quiet button-sm verify-reset-filters" type="button" disabled>Reset filters</button>
+                <div class="filter-pills" role="group" aria-label="Filter by status">
+                  <button class="filter-pill is-active" type="button" data-status-filter="all" aria-pressed="true">All</button>
+                  <button class="filter-pill" type="button" data-status-filter="unchanged" aria-pressed="false">Unchanged</button>
+                  <button class="filter-pill" type="button" data-status-filter="modified" aria-pressed="false">Modified</button>
+                  <button class="filter-pill" type="button" data-status-filter="missing" aria-pressed="false">Missing</button>
+                  <button class="filter-pill" type="button" data-status-filter="added" aria-pressed="false">Added</button>
+                </div>
+              </div>
+              <p id="verify-filter-count" class="field-hint verify-filter-count" role="status" aria-live="polite"></p>
+              <p id="verify-filter-empty" class="empty-copy" hidden>No matching files</p>
+
+              <div id="verify-table-wrap" class="table-wrap">
+                <table class="file-table verify-table">
+                  <caption class="visually-hidden">Verification results with path, status and size</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Path</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Size</th>
+                    </tr>
+                  </thead>
+                  <tbody id="verify-results-body"></tbody>
+                </table>
+              </div>
             </div>
           </div>
-          <input id="verify-file-input" type="file" multiple hidden>
-          <input id="verify-folder-input" type="file" webkitdirectory multiple hidden>
-          <p class="field-hint">Folder selections drop the root folder name so paths stay comparable.</p>
+
+          <div id="verify-report-actions" class="card-footer verify-report-actions" hidden>
+            <div class="export-actions">
+              <button id="verify-export-json" class="button button-outline button-sm" type="button" disabled>↑ Export JSON</button>
+              <button id="verify-export-markdown" class="button button-outline button-sm" type="button" disabled>↑ Export Markdown</button>
+            </div>
+          </div>
         </section>
       </div>
-
-      <section class="panel" aria-labelledby="verify-selected-title">
-        <div class="panel-heading">
-          <h3 id="verify-selected-title">Selected files</h3>
-          <div class="panel-heading-actions">
-            <p id="verify-file-summary" class="field-hint">No files selected</p>
-            <button id="verify-clear-files" class="button button-quiet" type="button" hidden>Clear</button>
-          </div>
-        </div>
-
-        <div id="verify-progress" class="progress-block" hidden>
-          <div class="progress-meta">
-            <span id="verify-progress-label">Hashing files…</span>
-            <span id="verify-progress-count"></span>
-          </div>
-          <progress id="verify-progress-bar" max="100" value="0" aria-labelledby="verify-progress-label verify-progress-count">0%</progress>
-        </div>
-
-        <p id="verify-status" class="status-message" role="status" aria-live="polite"></p>
-        <p id="verify-files-empty" class="empty-copy">Add files or a folder to start hashing.</p>
-      </section>
-
-      <div class="action-bar">
-        <p id="verify-hint" class="action-bar-hint">Select a snapshot and add files to verify.</p>
-        <button id="verify-button" class="button button-primary" type="button" aria-describedby="verify-hint" disabled>Verify files</button>
-      </div>
-
-      <section class="panel" aria-labelledby="verify-results-title">
-        <div class="panel-heading">
-          <h3 id="verify-results-title" tabindex="-1">Results</h3>
-          <p id="verify-results-meta" class="field-hint"></p>
-        </div>
-
-        <div id="verify-placeholder" class="placeholder-box">
-          <p>Verification results will appear here.</p>
-        </div>
-
-        <div id="verify-results" hidden>
-          <ul class="summary-cards" role="list" aria-label="Verification summary">
-            <li class="summary-card summary-card-unchanged">
-              <span class="summary-card-label">Unchanged</span>
-              <span id="summary-unchanged" class="summary-card-count">0</span>
-            </li>
-            <li class="summary-card summary-card-modified">
-              <span class="summary-card-label">Modified</span>
-              <span id="summary-modified" class="summary-card-count">0</span>
-            </li>
-            <li class="summary-card summary-card-missing">
-              <span class="summary-card-label">Missing</span>
-              <span id="summary-missing" class="summary-card-count">0</span>
-            </li>
-            <li class="summary-card summary-card-added">
-              <span class="summary-card-label">Added</span>
-              <span id="summary-added" class="summary-card-count">0</span>
-            </li>
-          </ul>
-
-          <div class="verify-filters">
-            <div class="field verify-search">
-              <label for="verify-search">Search paths</label>
-              <input id="verify-search" type="search" placeholder="Filter by path…" autocomplete="off">
-            </div>
-            <button id="verify-reset-filters" class="button button-quiet verify-reset-filters" type="button" disabled>Reset filters</button>
-            <div class="filter-pills" role="group" aria-label="Filter by status">
-              <button class="filter-pill is-active" type="button" data-status-filter="all" aria-pressed="true">All</button>
-              <button class="filter-pill" type="button" data-status-filter="unchanged" aria-pressed="false">Unchanged</button>
-              <button class="filter-pill" type="button" data-status-filter="modified" aria-pressed="false">Modified</button>
-              <button class="filter-pill" type="button" data-status-filter="missing" aria-pressed="false">Missing</button>
-              <button class="filter-pill" type="button" data-status-filter="added" aria-pressed="false">Added</button>
-            </div>
-          </div>
-          <p id="verify-filter-count" class="field-hint verify-filter-count" role="status" aria-live="polite"></p>
-          <p id="verify-filter-empty" class="empty-copy" hidden>No matching files</p>
-
-          <div id="verify-report-actions" class="verify-report-actions" hidden>
-            <button id="verify-export-json" class="button button-quiet" type="button" disabled>↑ Export Report (JSON)</button>
-            <button id="verify-export-markdown" class="button button-quiet" type="button" disabled>↑ Export Report (Markdown)</button>
-          </div>
-
-          <div id="verify-table-wrap" class="table-wrap">
-            <table class="file-table verify-table">
-              <caption class="visually-hidden">Verification results with path, status and size</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Path</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Size</th>
-                </tr>
-              </thead>
-              <tbody id="verify-results-body"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </section>
 
     <section class="view" id="saved-snapshots" data-view-panel aria-labelledby="saved-snapshots-title" hidden>
-      <header class="view-header">
-        <p class="eyebrow">Library</p>
-        <h2 id="saved-snapshots-title" tabindex="-1">Saved Snapshots</h2>
-        <p class="view-lede">Snapshots stored in this browser. They stay on this device until you delete them or clear browser data.</p>
-      </header>
-
-      <section class="panel" aria-labelledby="saved-list-title">
-        <div class="panel-heading">
-          <h3 id="saved-list-title">Your snapshots</h3>
+      <section class="panel saved-card" aria-labelledby="saved-snapshots-title">
+        <div class="panel-heading saved-header">
+          <div class="card-heading">
+            <h2 id="saved-snapshots-title" tabindex="-1"><span id="saved-list-title">Saved Snapshots</span></h2>
+            <p class="card-subtitle">Stored locally in this browser</p>
+          </div>
           <div class="panel-heading-actions">
             <p id="saved-count" class="field-hint"></p>
-            <button id="import-snapshot" class="button" type="button" aria-label="Import a snapshot from a JSON file">↓ Import</button>
+            <button id="import-snapshot" class="button button-outline" type="button" aria-label="Import a snapshot from a JSON file">↓ Import JSON</button>
           </div>
         </div>
         <input id="import-snapshot-input" type="file" accept=".json,application/json" hidden>
@@ -293,93 +323,94 @@
           <p>No snapshots yet. Create one to get started.</p>
         </div>
 
-        <ul id="snapshot-list" class="snapshot-list" hidden></ul>
+        <div id="saved-table-wrap" class="table-wrap saved-table-wrap" hidden>
+          <table class="file-table saved-table">
+            <caption class="visually-hidden">Saved snapshots with file count, creation date and actions</caption>
+            <thead>
+              <tr>
+                <th scope="col">Snapshot Name</th>
+                <th scope="col" class="col-files">Files</th>
+                <th scope="col" class="col-date">Date Created</th>
+                <th scope="col" class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="snapshot-list" class="snapshot-list" hidden></tbody>
+          </table>
+        </div>
+
+        <p class="saved-note">Snapshots are stored only in your browser's local storage.</p>
       </section>
     </section>
 
     <section class="view" id="text-diff" data-view-panel aria-labelledby="text-diff-title" hidden>
-      <header class="view-header">
-        <p class="eyebrow">Compare</p>
-        <h2 id="text-diff-title" tabindex="-1">Text File Diff</h2>
-        <p class="view-lede">Compare two text files line by line without sending either file anywhere.</p>
-      </header>
+      <section class="panel diff-workspace" aria-labelledby="text-diff-title">
+        <header class="card-heading">
+          <h2 id="text-diff-title" tabindex="-1">Text File Diff</h2>
+          <p class="card-subtitle">Compare two text files line by line in your browser.</p>
+        </header>
 
-      <div class="diff-layout">
-        <section class="panel" aria-labelledby="diff-original-title">
-          <h3 id="diff-original-title">Version A: Old</h3>
-          <div id="diff-old-dropzone" class="dropzone dropzone-compact">
-            <p class="dropzone-title">Drop the old text file here</p>
-            <p class="dropzone-hint">Plain UTF-8 text, up to 5,000 lines.</p>
-            <div class="dropzone-actions">
-              <button id="diff-old-choose" class="button" type="button">Choose file</button>
+        <div class="diff-layout">
+          <section class="diff-drop" aria-labelledby="diff-original-title">
+            <div id="diff-old-dropzone" class="dropzone dropzone-compact">
+              <h3 id="diff-original-title">Original file</h3>
+              <p id="diff-old-file" class="field-hint diff-file-name">No file selected</p>
+              <p class="dropzone-hint">Drop to replace, or <button id="diff-old-choose" class="button button-link" type="button">browse</button></p>
             </div>
-            <p id="diff-old-file" class="field-hint diff-file-name">No file selected</p>
-          </div>
-          <input id="diff-old-input" type="file" hidden>
-        </section>
+            <input id="diff-old-input" type="file" hidden>
+          </section>
 
-        <section class="panel" aria-labelledby="diff-revised-title">
-          <h3 id="diff-revised-title">Version B: New</h3>
-          <div id="diff-new-dropzone" class="dropzone dropzone-compact">
-            <p class="dropzone-title">Drop the new text file here</p>
-            <p class="dropzone-hint">Plain UTF-8 text, up to 5,000 lines.</p>
-            <div class="dropzone-actions">
-              <button id="diff-new-choose" class="button" type="button">Choose file</button>
+          <section class="diff-drop" aria-labelledby="diff-revised-title">
+            <div id="diff-new-dropzone" class="dropzone dropzone-compact">
+              <h3 id="diff-revised-title">Modified file</h3>
+              <p id="diff-new-file" class="field-hint diff-file-name">No file selected</p>
+              <p class="dropzone-hint">Drop to replace, or <button id="diff-new-choose" class="button button-link" type="button">browse</button></p>
             </div>
-            <p id="diff-new-file" class="field-hint diff-file-name">No file selected</p>
-          </div>
-          <input id="diff-new-input" type="file" hidden>
-        </section>
-      </div>
-
-      <div class="action-bar">
-        <p id="diff-hint" class="action-bar-hint">Select Version A (Old) and Version B (New) to compare.</p>
-        <button id="diff-compare" class="button button-primary" type="button" disabled>Compare files</button>
-      </div>
-
-      <section class="panel" aria-labelledby="diff-output-title">
-        <h3 id="diff-output-title" tabindex="-1">Diff output</h3>
-        <p id="diff-status" class="status-message" role="status" aria-live="polite"></p>
-        <p id="diff-summary" class="field-hint"></p>
-        <div id="diff-placeholder" class="diff-placeholder">
-          <p>Line additions and removals will appear here.</p>
+            <input id="diff-new-input" type="file" hidden>
+          </section>
         </div>
-        <div id="diff-viewer" class="diff-viewer" hidden></div>
+
+        <div class="action-bar diff-action-bar">
+          <div class="diff-action-meta">
+            <p id="diff-hint" class="action-bar-hint">Select the original and modified files to compare.</p>
+            <p id="diff-summary" class="field-hint"></p>
+          </div>
+          <button id="diff-compare" class="button button-primary" type="button" disabled>Compare Files</button>
+        </div>
+
+        <section class="diff-output" aria-labelledby="diff-output-title">
+          <h3 id="diff-output-title" class="visually-hidden" tabindex="-1">Diff output</h3>
+          <p id="diff-status" class="status-message" role="status" aria-live="polite"></p>
+          <div id="diff-placeholder" class="diff-placeholder">
+            <p>Line additions and removals will appear here.</p>
+          </div>
+          <div id="diff-viewer" class="diff-viewer" hidden></div>
+        </section>
       </section>
+    </section>
+
+    <section class="view about-view" id="about" data-view-panel aria-labelledby="about-title" hidden>
+      <div class="about-layout">
+        <header class="about-hero">
+          <h2 id="about-title" tabindex="-1">Our mission:<br> Keep your files unchanged</h2>
+          <p id="about-description" class="about-subtitle">Verify file integrity privately, right in your browser.</p>
+        </header>
+        <div class="about-columns">
+          <p class="about-statement">FileGuard exists to make checking file integrity simple and private.</p>
+          <div class="about-principles">
+            <p>Zero Uploads - Everything runs locally inside your browser. Your files are read on your device and never leave it.</p>
+            <p>Fast Checks - Create snapshots and spot modified, missing, or unexpected files in seconds with no accounts or setup.</p>
+            <p>Open Source - Built to be lightweight and transparent, so you can inspect how every check works anytime on GitHub.</p>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="app-footer">
     <div class="container">
-      <p>FileGuard runs entirely in your browser. Files and hashes never leave this device.</p>
-      <p>Text files are compared line by line in your browser; nothing is uploaded.</p>
+      <p>Runs locally in your browser · Zero uploads</p>
     </div>
   </footer>
-
-  <div id="about-modal" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title" aria-describedby="about-description" tabindex="-1">
-      <div class="modal-header">
-        <div>
-          <h2 id="about-title" class="modal-title">About FileGuard</h2>
-          <p id="about-description" class="modal-description">Local file integrity checking with SHA-256 — no account, no server, no uploads.</p>
-        </div>
-        <button id="about-close-icon" class="button button-quiet button-icon" type="button" aria-label="Close dialog">
-          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M18 6 6 18"></path>
-            <path d="m6 6 12 12"></path>
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <p><strong>Local SHA-256 hashing.</strong> FileGuard reads each file in your browser and fingerprints it with the Web Crypto API's SHA-256 implementation. Identical files produce identical hashes, and even a one-byte change produces a different fingerprint.</p>
-        <p><strong>Zero-upload privacy.</strong> Files, hashes, and comparison results never leave this device. Nothing is sent to a server, analytics service, or third party. Snapshots live only in this browser's local storage until you delete them or clear site data.</p>
-        <p><strong>Private text diff.</strong> Text files are compared line by line entirely in memory on this device; neither file is uploaded or stored.</p>
-      </div>
-      <div class="modal-footer">
-        <button id="about-close" class="button button-outline" type="button">Close</button>
-      </div>
-    </div>
-  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>
